@@ -1,3 +1,4 @@
+from collections import defaultdict
 import html
 import json
 import os
@@ -26,6 +27,7 @@ MARKET_PAGE_URL = (
 )
 
 BUTTON_CALLBACK_DATA = "list_special_gems"
+MAX_PER_GEM = 2
 MAX_TG_LEN = 3500
 
 
@@ -69,8 +71,37 @@ def get_keyboard() -> dict:
     }
 
 
-def build_sorted_entries_from_state(state: dict[str, dict]) -> list[dict]:
-    rows: list[dict] = []
+def send_instant_ack(chat_id: str, cb_id: str | None = None) -> None:
+    if cb_id:
+        try:
+            requests.post(
+                f"https://api.telegram.org/bot{BOT_TOKEN}/answerCallbackQuery",
+                json={
+                    "callback_query_id": cb_id,
+                    "text": "✅ درخواست ثبت شد؛ لیست در حال ارسال است...",
+                    "show_alert": False,
+                },
+                timeout=10,
+            )
+        except Exception:
+            pass
+
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+            json={
+                "chat_id": chat_id,
+                "text": "⏳ درخواست لیست ثبت شد، در حال آماده‌سازی و ارسال...",
+                "disable_notification": True,
+            },
+            timeout=10,
+        )
+    except Exception:
+        pass
+
+
+def build_grouped_gem_list(state: dict[str, dict]) -> list[dict]:
+    by_gem: dict[str, list[dict]] = defaultdict(list)
 
     for _offer_id, entry in state.items():
         price = entry.get("price")
@@ -85,30 +116,47 @@ def build_sorted_entries_from_state(state: dict[str, dict]) -> list[dict]:
         if not isinstance(gems, list) or not gems:
             continue
 
-        allowed_gems = [
-            str(g).strip()
-            for g in gems
-            if str(g).strip() and str(g).strip().lower() not in EXCLUDED_GEMS
-        ]
-        if not allowed_gems:
-            continue
-
         title = str(entry.get("title") or DEFAULT_TITLE).strip() or DEFAULT_TITLE
-        rows.append({
-            "title": title,
-            "gem": " / ".join(allowed_gems),
-            "price": price_val,
-        })
 
-    rows.sort(key=lambda x: x["price"])
-    return rows
+        for g in gems:
+            gem_name = str(g or "").strip()
+            if not gem_name:
+                continue
+            if gem_name.lower() in EXCLUDED_GEMS:
+                continue
+
+            by_gem[gem_name].append({
+                "title": title,
+                "gem": gem_name,
+                "price": price_val,
+            })
+
+    # مرتب‌سازی آیتم‌های هر جم از کم به زیاد و برداشتن حداکثر MAX_PER_GEM تا
+    gem_groups: list[tuple[float, str, list[dict]]] = []
+    for gem_name, items in by_gem.items():
+        items.sort(key=lambda x: x["price"])
+        top_items = items[:MAX_PER_GEM]
+        if top_items:
+            gem_groups.append((top_items[0]["price"], gem_name, top_items))
+
+    # مرتب‌سازی گروه‌های جم بر اساس ارزان‌ترین قیمت هر جم
+    gem_groups.sort(key=lambda x: (x[0], x[1].lower()))
+
+    ordered_rows: list[dict] = []
+    for _min_price, _gem_name, top_items in gem_groups:
+        ordered_rows.extend(top_items)
+
+    return ordered_rows
 
 
 def build_message_chunks(rows: list[dict]) -> list[str]:
     if not rows:
         return ["📭 در حال حاضر آیتمی با جم‌های مجاز در seen_items.json پیدا نشد."]
 
-    header = f"📊 <b>لیست قیمت جم‌های خاص ({len(rows)} مورد - کم به زیاد)</b>\n━━━━━━━━━━━━━━━━━━━━"
+    header = (
+        f"📊 <b>لیست جم‌های خاص (حداکثر {MAX_PER_GEM} عدد از هر جم - پشت سر هم)</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━"
+    )
     footer = (
         "\n━━━━━━━━━━━━━━━━━━━━\n"
         f'🔗 <a href="{html.escape(MARKET_PAGE_URL)}">مشاهده در DMarket</a>'
@@ -117,20 +165,27 @@ def build_message_chunks(rows: list[dict]) -> list[str]:
     chunks: list[str] = []
     current = header
     part_num = 1
+    last_gem: str | None = None
 
     for idx, row in enumerate(rows, start=1):
         safe_title = html.escape(row["title"])
         safe_gem = html.escape(row["gem"])
+
+        gem_header = ""
+        if row["gem"] != last_gem:
+            last_gem = row["gem"]
+            gem_header = f"\n💎 <b>{safe_gem}</b>"
+
         block = (
-            f"\n<b>{idx}. {safe_title}</b>\n"
-            f"💎 جم: <b>{safe_gem}</b>\n"
-            f"💵 قیمت: <b>${row['price']:.2f}</b>"
+            f"{gem_header}\n"
+            f"<b>{idx}. {safe_title}</b> — 💵 <b>${row['price']:.2f}</b>"
         )
+
         if len(current) + len(block) + len(footer) > MAX_TG_LEN:
             chunks.append(current)
             part_num += 1
             current = (
-                f"📊 <b>ادامه لیست قیمت جم‌های خاص (بخش {part_num})</b>\n"
+                f"📊 <b>ادامه لیست جم‌های خاص (بخش {part_num})</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━{block}"
             )
         else:
@@ -202,18 +257,18 @@ def main() -> None:
             chat_id = str((((cb.get("message") or {}).get("chat")) or {}).get("id") or "").strip()
             print(f"کلیک دکمه در chat_id={chat_id} با data={cb_data}")
 
-            if cb_id:
+            if cb_data == BUTTON_CALLBACK_DATA and chat_id:
+                send_instant_ack(chat_id, cb_id=cb_id)
+                target_chats.add(chat_id)
+            elif cb_id:
                 try:
                     requests.post(
                         f"https://api.telegram.org/bot{BOT_TOKEN}/answerCallbackQuery",
-                        json={"callback_query_id": cb_id, "text": "در حال ارسال لیست..."},
+                        json={"callback_query_id": cb_id, "text": "در حال ارسال..."},
                         timeout=10,
                     )
                 except Exception:
                     pass
-
-            if cb_data == BUTTON_CALLBACK_DATA and chat_id:
-                target_chats.add(chat_id)
 
         msg = upd.get("message")
         if isinstance(msg, dict):
@@ -221,6 +276,7 @@ def main() -> None:
             chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
             print(f"پیام دریافت‌شده در chat_id={chat_id}: {txt}")
             if txt in ("/list", "/start", "لیست") and chat_id:
+                send_instant_ack(chat_id)
                 target_chats.add(chat_id)
 
     if max_offset > 0:
@@ -231,10 +287,10 @@ def main() -> None:
         return
 
     state = load_seen_items()
-    rows = build_sorted_entries_from_state(state)
+    rows = build_grouped_gem_list(state)
     for cid in target_chats:
         send_list_to_chat(cid, rows)
-        print(f"لیست برای {cid} ارسال شد.")
+        print(f"لیست گروه‌بندی‌شده برای {cid} ارسال شد.")
 
 
 if __name__ == "__main__":
