@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlencode
 import requests
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
@@ -19,15 +20,16 @@ ALLOWED_VARIANTS = (
     "Exalted Fractal Horns of Inner Abysm",
 )
 
-MARKET_URL = "https://api.dmarket.com/exchange/v1/market/items/v2"
+MARKET_BASE_URL = "https://api.dmarket.com/exchange/v1/market/items/v2"
 
 MARKET_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/140.0.0.0 Safari/537.36"
+        "Chrome/159.0.0.0 Safari/537.36"
     ),
     "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en",
     "Referer": "https://dmarket.com/",
     "Origin": "https://dmarket.com",
 }
@@ -49,28 +51,9 @@ def extract_items_list(payload: object) -> list[dict]:
     return []
 
 
-def fetch_items() -> tuple[list[dict], str | None, dict | list | None]:
-    # استفاده از کوئری استاندارد v2 بدون پارامترهای نامعتبر fallback
-    params = {
-        "orderBy": "updated",
-        "orderDir": "desc",
-        "isLoggedIn": "false",
-        "treeFilters": "itemSlug[]=fractal-horns-of-inner-abysm",
-        "gameId": "a8db",
-        "pageSize": 100,
-        "side": "market",
-        "currency": "USD",
-        "platform": "browse",
-        "pageToken": "",
-    }
-
+def _get_json_by_url(full_url: str) -> tuple[list[dict], str | None, dict | list | None]:
     try:
-        resp = requests.get(
-            MARKET_URL,
-            params=params,
-            headers=MARKET_HEADERS,
-            timeout=20,
-        )
+        resp = requests.get(full_url, headers=MARKET_HEADERS, timeout=20)
         resp.raise_for_status()
         data = resp.json()
         return extract_items_list(data), None, data
@@ -78,6 +61,41 @@ def fetch_items() -> tuple[list[dict], str | None, dict | list | None]:
         return [], f"خطا در دریافت لیست آیتم‌ها: {err}", None
     except ValueError as err:
         return [], f"خطا در خواندن JSON پاسخ: {err}", None
+
+
+def fetch_items() -> tuple[list[dict], str | None, dict | list | None, str]:
+    base_qs = urlencode({
+        "orderBy": "updated",
+        "orderDir": "desc",
+        "isLoggedIn": "false",
+        "gameId": "a8db",
+        "pageSize": 100,
+        "side": "market",
+        "currency": "USD",
+        "platform": "browse",
+        "pageToken": "",
+    })
+    url_filtered = f"{MARKET_BASE_URL}?{base_qs}&treeFilters=itemSlug%5B%5D=fractal-horns-of-inner-abysm"
+
+    items, err, raw = _get_json_by_url(url_filtered)
+    if err:
+        return [], err, None, "filtered"
+    if len(items) > 0:
+        return items, None, raw, "filtered"
+
+    # تست تشخیصی: آیا بدون treeFilters از سرور گیت‌هاب آیتم برمی‌گردد؟
+    url_unfiltered = f"{MARKET_BASE_URL}?{base_qs}"
+    items_uf, err_uf, raw_uf = _get_json_by_url(url_unfiltered)
+    if err_uf:
+        return [], err_uf, None, "unfiltered"
+    if len(items_uf) > 0:
+        matched = [
+            it for it in items_uf
+            if is_tracked_variant(extract_title(it))
+        ]
+        return matched, None, {"unfiltered_total": len(items_uf), "matched": len(matched), "sample": items_uf[0]}, "unfiltered"
+
+    return [], None, raw_uf if raw_uf is not None else raw, "unfiltered"
 
 
 def extract_id(item: dict) -> str:
@@ -219,12 +237,12 @@ def send_telegram_alert(message: str) -> None:
 
 
 def main() -> None:
-    items, err_msg, raw_data = fetch_items()
+    items, err_msg, raw_data, mode = fetch_items()
     if err_msg:
         print(err_msg)
         return
 
-    print(f"تعداد آیتم دریافتی: {len(items)}")
+    print(f"حالت درخواست: {mode} | تعداد آیتم دریافتی: {len(items)}")
 
     if len(items) == 0 and isinstance(raw_data, dict):
         print(
@@ -232,11 +250,12 @@ def main() -> None:
             f"نمونه: {str(raw_data)[:300]}"
         )
     elif len(items) > 0:
-        sample = items[0]
-        print(
-            f"نمونه آیتم اول -> کلیدها: {list(sample.keys())} | "
-            f"extra: {sample.get('extra')} | title: {sample.get('title')}"
-        )
+        sample = raw_data.get("sample") if isinstance(raw_data, dict) and "sample" in raw_data else items[0]
+        if isinstance(sample, dict):
+            print(
+                f"نمونه آیتم -> کلیدها: {list(sample.keys())} | "
+                f"extra: {sample.get('extra')} | title: {sample.get('title')}"
+            )
 
     prev_state = load_seen_state()
     is_initial_run = len(prev_state) == 0 and not STATE_FILE.exists()
