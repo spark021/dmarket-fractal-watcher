@@ -1,11 +1,18 @@
+import base64
 import json
 import os
 from pathlib import Path
+import time
 import requests
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 RAW_CHAT_IDS = os.getenv("CHAT_IDS", "").strip()
 CHAT_IDS = [cid.strip() for cid in RAW_CHAT_IDS.split(",") if cid.strip()]
+
+DMARKET_PUBLIC_KEY = os.getenv("DMARKET_PUBLIC_KEY", "").strip()
+DMARKET_PRIVATE_KEY = os.getenv("DMARKET_PRIVATE_KEY", "").strip()
 
 ITEM_TITLE = os.getenv("ITEM_TITLE", "Fractal Horns of Inner Abysm").strip()
 EXCLUDED_GEM = os.getenv("EXCLUDED_GEM", "Reflection's Shade").strip()
@@ -19,19 +26,8 @@ ALLOWED_VARIANTS = (
     "Exalted Fractal Horns of Inner Abysm",
 )
 
-MARKET_URL = "https://api.dmarket.com/exchange/v1/market/items/v2"
-
-MARKET_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/140.0.0.0 Safari/537.36"
-    ),
-    "Accept": "application/json, text/plain, */*",
-    "Accept-Language": "en",
-    "Referer": "https://dmarket.com/",
-    "Origin": "https://dmarket.com",
-}
+API_HOST = "https://api.dmarket.com"
+OFFERS_PATH = "/marketplace-api/v2/offers"
 
 MARKET_PAGE_URL = (
     "https://dmarket.com/ingame-items/item-list/dota2-skins"
@@ -39,72 +35,75 @@ MARKET_PAGE_URL = (
 )
 
 
+def _load_ed25519_key(private_key_str: str) -> Ed25519PrivateKey:
+    raw = private_key_str.strip()
+    if "BEGIN" in raw and "PRIVATE KEY" in raw:
+        key_obj = load_pem_private_key(raw.encode("utf-8"), password=None)
+        if not isinstance(key_obj, Ed25519PrivateKey):
+            raise ValueError("کلید خصوصی PEM از نوع Ed25519 نیست.")
+        return key_obj
+
+    try:
+        key_bytes = bytes.fromhex(raw)
+    except ValueError:
+        key_bytes = base64.b64decode(raw)
+
+    if len(key_bytes) == 64:
+        key_bytes = key_bytes[:32]
+    return Ed25519PrivateKey.from_private_bytes(key_bytes)
+
+
+def build_signed_headers(method: str, path_with_query: str, body: str = "") -> dict[str, str]:
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": "dmarket-fractal-watcher/1.0",
+    }
+    if DMARKET_PUBLIC_KEY and DMARKET_PRIVATE_KEY:
+        timestamp = str(int(time.time()))
+        signing_string = f"{method.upper()}{path_with_query}{body}{timestamp}"
+        private_key = _load_ed25519_key(DMARKET_PRIVATE_KEY)
+        signature_hex = private_key.sign(signing_string.encode("utf-8")).hex()
+        headers["X-Api-Key"] = DMARKET_PUBLIC_KEY
+        headers["X-Sign-Date"] = timestamp
+        headers["X-Request-Sign"] = f"dmar ed25519 {signature_hex}"
+    return headers
+
+
 def extract_items_list(payload: object) -> list[dict]:
     if isinstance(payload, list):
         return [x for x in payload if isinstance(x, dict)]
     if isinstance(payload, dict):
-        for key in ("offers", "objects", "items", "data", "result"):
+        for key in ("objects", "offers", "items", "data", "result"):
             val = payload.get(key)
             if isinstance(val, list):
                 return [x for x in val if isinstance(x, dict)]
     return []
 
 
-def _query_v2(params: dict) -> tuple[list[dict], str | None, dict | list | None]:
+def fetch_items() -> tuple[list[dict], str | None, dict | list | None]:
+    params = {
+        "gameId": "a8db",
+        "title": ITEM_TITLE,
+        "limit": 100,
+        "offset": 0,
+        "currency": "USD",
+        "orderBy": "updated",
+        "orderDir": "desc",
+    }
+
     try:
-        resp = requests.get(
-            MARKET_URL,
-            params=params,
-            headers=MARKET_HEADERS,
-            timeout=20,
-        )
+        req = requests.Request("GET", f"{API_HOST}{OFFERS_PATH}", params=params)
+        prepared = req.prepare()
+        path_with_query = prepared.url.replace(API_HOST, "", 1)
+        headers = build_signed_headers("GET", path_with_query, body="")
+
+        session = requests.Session()
+        resp = session.send(prepared, headers=headers, timeout=20)
         resp.raise_for_status()
         data = resp.json()
         return extract_items_list(data), None, data
-    except requests.RequestException as err:
+    except Exception as err:
         return [], f"خطا در دریافت لیست آیتم‌ها: {err}", None
-    except ValueError as err:
-        return [], f"خطا در خواندن JSON پاسخ: {err}", None
-
-
-def fetch_items() -> tuple[list[dict], str | None, dict | list | None, str]:
-    params_by_title = {
-        "orderBy": "updated",
-        "orderDir": "desc",
-        "isLoggedIn": "false",
-        "gameId": "a8db",
-        "title": ITEM_TITLE,
-        "pageSize": 100,
-        "side": "market",
-        "currency": "USD",
-        "platform": "browse",
-        "pageToken": "",
-    }
-
-    items, err, raw = _query_v2(params_by_title)
-    if err:
-        return [], err, None, "by_title"
-    if len(items) > 0:
-        return items, None, raw, "by_title"
-
-    params_dota_recent = {
-        "orderBy": "updated",
-        "orderDir": "desc",
-        "isLoggedIn": "false",
-        "gameId": "a8db",
-        "pageSize": 100,
-        "side": "market",
-        "currency": "USD",
-        "platform": "browse",
-        "pageToken": "",
-    }
-
-    items_rec, err_rec, raw_rec = _query_v2(params_dota_recent)
-    if err_rec:
-        return [], err_rec, None, "dota_recent"
-
-    matched = [it for it in items_rec if is_tracked_variant(extract_title(it))]
-    return matched, None, raw_rec if raw_rec is not None else raw, "dota_recent"
 
 
 def extract_id(item: dict) -> str:
@@ -257,18 +256,23 @@ def send_telegram_alert(message: str) -> None:
 
 
 def main() -> None:
-    items, err_msg, raw_data, mode = fetch_items()
+    items, err_msg, raw_data = fetch_items()
     if err_msg:
         print(err_msg)
         return
 
-    print(f"حالت: {mode} | تعداد آیتم دریافتی: {len(items)}")
+    print(f"تعداد آیتم دریافتی: {len(items)}")
 
-    if len(items) > 0:
+    if len(items) == 0 and isinstance(raw_data, dict):
+        print(
+            f"پاسخ خالی بود؛ کلیدهای JSON: {list(raw_data.keys())} | "
+            f"نمونه: {str(raw_data)[:300]}"
+        )
+    elif len(items) > 0:
         sample = items[0]
         print(
-            f"نمونه آیتم -> title: {sample.get('title')} | "
-            f"priceCents: {sample.get('priceCents')} | extra: {sample.get('extra')}"
+            f"نمونه آیتم اول -> title: {sample.get('title')} | "
+            f"price: {sample.get('price')} | extra: {sample.get('extra')}"
         )
 
     prev_state = load_seen_state()
