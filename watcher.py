@@ -218,4 +218,101 @@ def send_telegram_alert(message: str) -> None:
 def main() -> None:
     items, err_msg, raw_data = fetch_items()
     if err_msg:
-        print(err
+        print(err_msg)
+        return
+
+    if len(items) == 0 and isinstance(raw_data, dict):
+        print(
+            f"پاسخ خالی بود؛ کلیدهای JSON: {list(raw_data.keys())} | "
+            f"نمونه: {str(raw_data)[:300]}"
+        )
+
+    prev_state = load_seen_state()
+    is_initial_run = len(prev_state) == 0 and not STATE_FILE.exists()
+
+    next_state: dict[str, dict] = {}
+    alerts: list[dict] = []
+    no_prismatic_count = 0
+    excluded_gem_count = 0
+    non_variant_count = 0
+
+    for item in items:
+        item_id = extract_id(item)
+        if not item_id:
+            continue
+
+        title = extract_title(item)
+        price_val = extract_price_value(item)
+        prismatic_gem = extract_prismatic_gem(item)
+
+        next_state[item_id] = {
+            "title": title,
+            "prismatic_gem": prismatic_gem,
+            "price": price_val,
+        }
+
+        if not is_tracked_variant(title):
+            non_variant_count += 1
+            continue
+
+        if not prismatic_gem:
+            no_prismatic_count += 1
+            continue
+
+        if prismatic_gem.lower() == EXCLUDED_GEM.lower():
+            excluded_gem_count += 1
+            continue
+
+        prev_entry = prev_state.get(item_id)
+        if is_initial_run:
+            continue
+
+        if prev_entry is None:
+            alerts.append({
+                "kind": "جدید",
+                "id": item_id,
+                "title": title,
+                "gem": prismatic_gem,
+                "price_text": format_price_usd(price_val),
+            })
+        else:
+            prev_price = prev_entry.get("price")
+            if price_val is not None and prev_price is not None and price_val != prev_price:
+                alerts.append({
+                    "kind": "آپدیت قیمت",
+                    "id": item_id,
+                    "title": title,
+                    "gem": prismatic_gem,
+                    "price_text": f"{format_price_usd(prev_price)} ⬅️ {format_price_usd(price_val)}",
+                })
+
+    save_seen_state(next_state)
+
+    print(
+        f"تعداد آیتم دریافتی: {len(items)} | "
+        f"بدون Prismatic Gem: {no_prismatic_count} | "
+        f"ردشده ({EXCLUDED_GEM}): {excluded_gem_count} | "
+        f"خارج از نسخه‌ها: {non_variant_count}"
+    )
+
+    if is_initial_run:
+        print(f"اجرای اولیه انجام شد؛ {len(next_state)} آیتم در seen_items.json ثبت شد.")
+        return
+
+    if alerts:
+        lines = [
+            f"🔔 <b>{len(alerts)}</b> مورد جدید یا آپدیت‌شده (Prismatic Gem) از <b>{ITEM_TITLE}</b>:\n"
+        ]
+        for idx, entry in enumerate(alerts, start=1):
+            lines.append(
+                f"{idx}. [{entry['kind']}] <b>{entry['title']}</b> | Prismatic Gem: <b>{entry['gem']}</b> | قیمت: <b>{entry['price_text']}</b> | شناسه: <code>{entry['id']}</code>"
+            )
+        lines.append(f'\n🔗 <a href="{MARKET_PAGE_URL}">مشاهده در DMarket</a>')
+        send_telegram_alert("\n".join(lines))
+        print(f"ارسال شد: {len(alerts)} پیام تلگرام.")
+    else:
+        print("آیتم جدید یا تغییر قیمتی با Prismatic Gem مجاز یافت نشد.")
+
+
+if __name__ == "__main__":
+    main()
