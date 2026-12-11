@@ -20,13 +20,15 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install requests
-        run: pip install requests
+      - name: Install dependencies
+        run: pip install requests cryptography
 
       - name: Run watcher script
         env:
           BOT_TOKEN: ${{ secrets.NEW_BOT_TOKEN }}
           CHAT_IDS: ${{ secrets.NEW_CHAT_IDS }}
+          DMARKET_PUBLIC_KEY: ${{ secrets.DMARKET_PUBLIC_KEY }}
+          DMARKET_PRIVATE_KEY: ${{ secrets.DMARKET_PRIVATE_KEY }}
         run: python watcher.py
 
       - name: Commit updated state
