@@ -29,6 +29,7 @@ MARKET_HEADERS = {
     ),
     "Accept": "application/json, text/plain, */*",
     "Referer": "https://dmarket.com/",
+    "Origin": "https://dmarket.com",
 }
 
 MARKET_PAGE_URL = (
@@ -41,27 +42,14 @@ def extract_items_list(payload: object) -> list[dict]:
     if isinstance(payload, list):
         return [x for x in payload if isinstance(x, dict)]
     if isinstance(payload, dict):
-        for key in ("objects", "items", "data", "result"):
+        for key in ("offers", "objects", "items", "data", "result"):
             val = payload.get(key)
             if isinstance(val, list):
                 return [x for x in val if isinstance(x, dict)]
     return []
 
 
-def fetch_items() -> tuple[list[dict], str | None, dict | list | None]:
-    params = {
-        "orderBy": "updated",
-        "orderDir": "desc",
-        "isLoggedIn": "false",
-        "treeFilters": "itemSlug[]=fractal-horns-of-inner-abysm",
-        "gameId": "a8db",
-        "pageSize": 100,
-        "side": "market",
-        "currency": "USD",
-        "platform": "browse",
-        "pageToken": "",
-    }
-
+def _request_market(params: dict) -> tuple[list[dict], str | None, dict | list | None]:
     try:
         resp = requests.get(
             MARKET_URL,
@@ -76,6 +64,45 @@ def fetch_items() -> tuple[list[dict], str | None, dict | list | None]:
         return [], f"خطا در دریافت لیست آیتم‌ها: {err}", None
     except ValueError as err:
         return [], f"خطا در خواندن JSON پاسخ: {err}", None
+
+
+def fetch_items() -> tuple[list[dict], str | None, dict | list | None, str]:
+    params_primary = {
+        "orderBy": "updated",
+        "orderDir": "desc",
+        "isLoggedIn": "false",
+        "treeFilters": "itemSlug[]=fractal-horns-of-inner-abysm",
+        "gameId": "a8db",
+        "pageSize": 100,
+        "side": "market",
+        "currency": "USD",
+        "platform": "browse",
+        "pageToken": "",
+    }
+
+    items, err, raw = _request_market(params_primary)
+    if err:
+        return [], err, None, "primary"
+    if len(items) > 0:
+        return items, None, raw, "primary"
+
+    params_fallback = {
+        "orderBy": "updated",
+        "orderDir": "desc",
+        "title": ITEM_TITLE,
+        "gameId": "a8db",
+        "limit": 100,
+        "currency": "USD",
+        "offset": 0,
+    }
+
+    items_fb, err_fb, raw_fb = _request_market(params_fallback)
+    if err_fb:
+        return [], err_fb, None, "fallback"
+    if len(items_fb) > 0:
+        return items_fb, None, raw_fb, "fallback"
+
+    return [], None, raw_fb if raw_fb is not None else raw, "fallback"
 
 
 def extract_id(item: dict) -> str:
@@ -216,10 +243,12 @@ def send_telegram_alert(message: str) -> None:
 
 
 def main() -> None:
-    items, err_msg, raw_data = fetch_items()
+    items, err_msg, raw_data, mode = fetch_items()
     if err_msg:
         print(err_msg)
         return
+
+    print(f"حالت درخواست: {mode} | تعداد آیتم دریافتی: {len(items)}")
 
     if len(items) == 0 and isinstance(raw_data, dict):
         print(
@@ -289,7 +318,6 @@ def main() -> None:
     save_seen_state(next_state)
 
     print(
-        f"تعداد آیتم دریافتی: {len(items)} | "
         f"بدون Prismatic Gem: {no_prismatic_count} | "
         f"ردشده ({EXCLUDED_GEM}): {excluded_gem_count} | "
         f"خارج از نسخه‌ها: {non_variant_count}"
