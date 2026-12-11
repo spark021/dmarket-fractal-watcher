@@ -29,13 +29,15 @@ jobs:
           CHAT_IDS: ${{ secrets.NEW_CHAT_IDS }}
           DMARKET_PUBLIC_KEY: ${{ secrets.DMARKET_PUBLIC_KEY }}
           DMARKET_PRIVATE_KEY: ${{ secrets.DMARKET_PRIVATE_KEY }}
-        run: python watcher.py
+        run: |
+          python watcher.py
+          python gem_list.py
 
       - name: Commit updated state
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add seen_items.json || true
-          git commit -m "Update seen DMarket item IDs" || echo "No state changes"
+          git add seen_items.json tg_offset.txt || true
+          git commit -m "Update seen DMarket item IDs and bot state" || echo "No state changes"
           git pull --rebase origin main || true
           git push
