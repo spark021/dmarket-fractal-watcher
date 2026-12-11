@@ -1,4 +1,5 @@
 import base64
+import html
 import json
 import os
 from pathlib import Path
@@ -190,6 +191,41 @@ def save_seen_state(state: dict[str, dict]) -> None:
     )
 
 
+def format_telegram_message(alerts: list[dict]) -> str:
+    header = (
+        f"🔔 <b>{len(alerts)} مورد جدید یا تغییر قیمت پیدا شد</b>\n"
+        f"━━━━━━━━━━━━━━━━━━━━"
+    )
+    blocks: list[str] = [header]
+
+    for idx, entry in enumerate(alerts, start=1):
+        safe_title = html.escape(entry["title"])
+        safe_gem = html.escape(entry["gem"])
+        safe_price = html.escape(entry["price_text"])
+        safe_id = html.escape(entry["id"])
+
+        if entry["kind"] == "جدید":
+            status_line = "🆕 وضعیت: <b>آگهی جدید</b>"
+        else:
+            status_line = "📉📈 وضعیت: <b>تغییر قیمت</b>"
+
+        block = (
+            f"\n<b>{idx}. {safe_title}</b>\n"
+            f"{status_line}\n"
+            f"💎 جم Prismatic: <b>{safe_gem}</b>\n"
+            f"💵 قیمت: <b>{safe_price}</b>\n"
+            f"🆔 شناسه: <code>{safe_id}</code>"
+        )
+        blocks.append(block)
+
+    footer = (
+        f"\n━━━━━━━━━━━━━━━━━━━━\n"
+        f'🔗 <a href="{html.escape(MARKET_PAGE_URL)}">مشاهده در DMarket</a>'
+    )
+    blocks.append(footer)
+    return "\n".join(blocks)
+
+
 def send_telegram_alert(message: str) -> None:
     if not BOT_TOKEN or not CHAT_IDS:
         print("BOT_TOKEN یا CHAT_IDS تنظیم نشده است؛ پیام ارسال نشد.")
@@ -283,28 +319,12 @@ def main() -> None:
         f"واجد شرایط: {eligible_count}"
     )
 
-    if eligible_count == 0 and items:
-        for it in items:
-            attrs = it.get("attributes") if isinstance(it, dict) else {}
-            d2 = attrs.get("dota2") if isinstance(attrs, dict) else {}
-            if isinstance(d2, dict) and d2.get("gems"):
-                print("نمونه gems در آیتم:", json.dumps(d2.get("gems"), ensure_ascii=False))
-                break
-
     if is_initial_run:
         print(f"اجرای اولیه انجام شد؛ {len(next_state)} آفر در seen_items.json ثبت شد.")
         return
 
     if alerts:
-        lines = [
-            f"🔔 <b>{len(alerts)}</b> مورد جدید یا آپدیت‌شده (Prismatic Gem) از <b>{ITEM_TITLE}</b>:\n"
-        ]
-        for idx, entry in enumerate(alerts, start=1):
-            lines.append(
-                f"{idx}. [{entry['kind']}] <b>{entry['title']}</b> | Prismatic Gem: <b>{entry['gem']}</b> | قیمت: <b>{entry['price_text']}</b> | شناسه: <code>{entry['id']}</code>"
-            )
-        lines.append(f'\n🔗 <a href="{MARKET_PAGE_URL}">مشاهده در DMarket</a>')
-        send_telegram_alert("\n".join(lines))
+        send_telegram_alert(format_telegram_message(alerts))
         print(f"ارسال شد: {len(alerts)} پیام تلگرام.")
     else:
         print("آفر جدید یا تغییر قیمتی با Prismatic Gem مجاز یافت نشد.")
