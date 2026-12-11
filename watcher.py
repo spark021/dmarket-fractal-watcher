@@ -192,25 +192,15 @@ def save_seen_state(state: dict[str, dict]) -> None:
 
 
 def format_telegram_message(alerts: list[dict]) -> str:
-    header = (
-        f"🔔 <b>{len(alerts)} مورد جدید یا تغییر قیمت پیدا شد</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━"
-    )
-    blocks: list[str] = [header]
+    blocks: list[str] = ["━━━━━━━━━━━━━━━━━━━━"]
 
     for idx, entry in enumerate(alerts, start=1):
         safe_title = html.escape(entry["title"])
         safe_gem = html.escape(entry["gem"])
         safe_price = html.escape(entry["price_text"])
 
-        if entry["kind"] == "جدید":
-            status_line = "🆕 وضعیت: <b>آگهی جدید</b>"
-        else:
-            status_line = "📉📈 وضعیت: <b>تغییر قیمت</b>"
-
         block = (
             f"\n<b>{idx}. {safe_title}</b>\n"
-            f"{status_line}\n"
             f"💎 جم Prismatic: <b>{safe_gem}</b>\n"
             f"💵 قیمت: <b>{safe_price}</b>"
         )
