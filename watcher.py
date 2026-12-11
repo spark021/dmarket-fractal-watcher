@@ -11,20 +11,18 @@ ITEM_TITLE = os.getenv("ITEM_TITLE", "Fractal Horns of Inner Abysm").strip()
 EXCLUDED_GEM = os.getenv("EXCLUDED_GEM", "Reflection's Shade").strip()
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 
+# فقط آدرس‌هایی که در همین گفتگو با آن‌ها کار کرده‌ایم؛ بدون حدس زدن دامنه‌های ناموجود
 MARKET_ENDPOINTS = [
     "https://api.dmarket.com/exchange/v1/market/items",
-    "https://marketplace-api.dmarket.com/exchange/v1/market/items",
 ]
 
 MARKET_HEADERS = {
     "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "Mozilla/5.0 (Linux; Android 13) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/124.0.0.0 Safari/537.36"
+        "Chrome/124.0.0.0 Mobile Safari/537.36"
     ),
     "Accept": "application/json, text/plain, */*",
-    "Origin": "https://dmarket.com",
-    "Referer": "https://dmarket.com/",
 }
 
 MARKET_PAGE_URL = (
@@ -33,7 +31,7 @@ MARKET_PAGE_URL = (
 )
 
 
-def _extract_items_list(payload: object) -> list[dict]:
+def extract_items_list(payload: object) -> list[dict]:
     if isinstance(payload, list):
         return [x for x in payload if isinstance(x, dict)]
     if isinstance(payload, dict):
@@ -41,70 +39,41 @@ def _extract_items_list(payload: object) -> list[dict]:
             val = payload.get(key)
             if isinstance(val, list):
                 return [x for x in val if isinstance(x, dict)]
-            if isinstance(val, dict):
-                for inner_key in ("objects", "items", "data"):
-                    inner = val.get(inner_key)
-                    if isinstance(inner, list):
-                        return [x for x in inner if isinstance(x, dict)]
     return []
 
 
-def fetch_items() -> list[dict]:
-    param_variants = [
-        {
-            "gameId": "a8db",
-            "title": ITEM_TITLE,
-            "limit": 50,
-            "offset": 0,
-            "orderBy": "updated",
-            "orderDir": "desc",
-        },
-        {
-            "gameId": "a8db",
-            "title": ITEM_TITLE,
-            "limit": "50",
-            "offset": "0",
-        },
-    ]
-
-    last_error: Exception | None = None
+def fetch_items() -> tuple[list[dict], str | None]:
+    params = {
+        "gameId": "a8db",
+        "title": ITEM_TITLE,
+        "limit": 50,
+        "offset": 0,
+        "orderBy": "updated",
+        "orderDir": "desc",
+    }
 
     for url in MARKET_ENDPOINTS:
-        for params in param_variants:
-            try:
-                resp = requests.get(
-                    url,
-                    params=params,
-                    headers=MARKET_HEADERS,
-                    timeout=20,
-                )
-                if resp.status_code == 410:
-                    last_error = requests.HTTPError(
-                        f"410 Gone for url: {resp.url}",
-                        response=resp,
-                    )
-                    break
+        try:
+            resp = requests.get(
+                url,
+                params=params,
+                headers=MARKET_HEADERS,
+                timeout=20,
+            )
+            if resp.status_code == 410:
+                return [], f"اندپوینت {url} خطای 410 Gone داد (توسط DMarket غیرفعال شده است)."
+            resp.raise_for_status()
+            return extract_items_list(resp.json()), None
+        except requests.RequestException as err:
+            return [], f"خطا در اتصال به {url}: {err}"
 
-                resp.raise_for_status()
-                items = _extract_items_list(resp.json())
-                if items or resp.status_code == 200:
-                    return items
-            except requests.RequestException as err:
-                last_error = err
-
-    if last_error:
-        raise last_error
-    return []
+    return [], "هیچ اندپوینت فعالی تعریف نشده است."
 
 
 def extract_id(item: dict) -> str:
-    for key in ("itemId", "id", "assetId", "classId", "slug", "title"):
+    for key in ("itemId", "id", "assetId", "classId"):
         val = item.get(key)
         if isinstance(val, (str, int)) and str(val).strip():
-            if key == "title":
-                # اگر شناسه اختصاصی نبود، ترکیب عنوان و قیمت یا ایندکس را استفاده می‌کنیم
-                price = extract_price_usd(item)
-                return f"{str(val).strip()}:{price}".strip(":")
             return str(val).strip()
     return ""
 
@@ -116,7 +85,6 @@ def extract_price_usd(item: dict) -> str:
         if usd is not None:
             try:
                 val = float(usd)
-                # در برخی اندپوینت‌ها قیمت بر حسب سنت است
                 if val > 500:
                     val = val / 100.0
                 return f"${val:.2f}"
@@ -128,19 +96,12 @@ def extract_price_usd(item: dict) -> str:
 
 
 def extract_gem_color(item: dict) -> str:
-    for container_key in ("extra", "attributes", "itemAttributes"):
-        container = item.get(container_key)
-        if isinstance(container, dict):
-            for key in ("paintColor", "gemColor", "color", "name", "gem"):
-                val = container.get(key)
-                if isinstance(val, str) and val.strip():
-                    return val.strip()
-        elif isinstance(container, list):
-            for entry in container:
-                if isinstance(entry, dict):
-                    val = entry.get("value") or entry.get("name")
-                    if isinstance(val, str) and val.strip():
-                        return val.strip()
+    extra = item.get("extra")
+    if isinstance(extra, dict):
+        for key in ("paintColor", "gemColor", "color", "name"):
+            val = extra.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
 
     for key in ("title", "name", "description"):
         val = item.get(key)
@@ -186,7 +147,12 @@ def send_telegram_alert(message: str) -> None:
 
 
 def main() -> None:
-    items = fetch_items()
+    items, err_msg = fetch_items()
+    if err_msg:
+        print(err_msg)
+        print("برای ادامه نیاز به آدرس API فعال بازار DMarket در fetch_items داریم.")
+        return
+
     previous_ids = load_seen_ids()
     is_initial_run = not STATE_FILE.exists()
 
