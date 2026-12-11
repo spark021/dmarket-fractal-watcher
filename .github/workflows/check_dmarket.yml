@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: pip install requests cryptography
 
-      - name: Run watcher script
+      - name: Run watcher and gem_list
         env:
           BOT_TOKEN: ${{ secrets.NEW_BOT_TOKEN }}
           CHAT_IDS: ${{ secrets.NEW_CHAT_IDS }}
