@@ -5,14 +5,10 @@ from pathlib import Path
 import requests
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-RAW_CHAT_IDS = os.getenv("CHAT_IDS", "").strip()
-CHAT_IDS = [cid.strip() for cid in RAW_CHAT_IDS.split(",") if cid.strip()]
-
 DEFAULT_TITLE = os.getenv("ITEM_TITLE", "Fractal Horns of Inner Abysm").strip()
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 TG_OFFSET_FILE = Path(os.getenv("TG_OFFSET_FILE", "tg_offset.txt"))
 
-# جم‌هایی که باید از لیست حذف شوند
 EXCLUDED_GEMS = {
     "reflection's shade",
     "brusque britches beige",
@@ -38,33 +34,6 @@ def load_seen_items() -> dict[str, dict]:
     except Exception as err:
         print(f"خطا در خواندن seen_items.json: {err}")
     return {}
-
-
-def extract_gems_from_entry(entry: dict) -> list[str]:
-    gems_out: list[str] = []
-
-    raw_list = entry.get("prismatic_gems")
-    if isinstance(raw_list, list):
-        for g in raw_list:
-            name = str(g or "").strip()
-            if name and name not in gems_out:
-                gems_out.append(name)
-
-    single_gem = str(entry.get("prismatic_gem") or "").strip()
-    if single_gem and single_gem not in gems_out:
-        gems_out.append(single_gem)
-
-    return gems_out
-
-
-def extract_price_from_entry(entry: dict) -> float | None:
-    price = entry.get("price")
-    if price is None:
-        return None
-    try:
-        return round(float(price), 2)
-    except (ValueError, TypeError):
-        return None
 
 
 def load_offset() -> int | None:
@@ -98,16 +67,22 @@ def build_sorted_list_from_state(state: dict[str, dict]) -> str:
     rows: list[dict] = []
 
     for _offer_id, entry in state.items():
-        price_val = extract_price_from_entry(entry)
-        if price_val is None:
+        price = entry.get("price")
+        if price is None:
+            continue
+        try:
+            price_val = round(float(price), 2)
+        except (ValueError, TypeError):
             continue
 
-        gems = extract_gems_from_entry(entry)
-        if not gems:
+        gems = entry.get("prismatic_gems")
+        if not isinstance(gems, list) or not gems:
             continue
 
         allowed_gems = [
-            g for g in gems if g.strip().lower() not in EXCLUDED_GEMS
+            str(g).strip()
+            for g in gems
+            if str(g).strip() and str(g).strip().lower() not in EXCLUDED_GEMS
         ]
         if not allowed_gems:
             continue
@@ -122,10 +97,7 @@ def build_sorted_list_from_state(state: dict[str, dict]) -> str:
     rows.sort(key=lambda x: x["price"])
 
     if not rows:
-        return (
-            "📭 در حال حاضر در اطلاعات ثبت‌شده هیچ آگهی با جم‌های مجاز "
-            "(غیر از موارد حذف‌شده) پیدا نشد."
-        )
+        return "📭 در حال حاضر آیتمی با جم‌های مجاز در seen_items.json پیدا نشد."
 
     lines = [
         f"📊 <b>لیست قیمت جم‌های خاص ({len(rows)} مورد - کم به زیاد)</b>",
@@ -151,20 +123,17 @@ def send_message(chat_id: str, text: str) -> None:
     if not BOT_TOKEN:
         return
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    try:
-        r = requests.post(
-            url,
-            json={
-                "chat_id": chat_id,
-                "text": text,
-                "parse_mode": "HTML",
-                "reply_markup": get_keyboard(),
-            },
-            timeout=15,
-        )
-        r.raise_for_status()
-    except Exception as err:
-        print(f"خطا در ارسال پیام به {chat_id}: {err}")
+    r = requests.post(
+        url,
+        json={
+            "chat_id": chat_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "reply_markup": get_keyboard(),
+        },
+        timeout=15,
+    )
+    r.raise_for_status()
 
 
 def main() -> None:
@@ -177,20 +146,16 @@ def main() -> None:
     if last_offset is not None:
         params["offset"] = last_offset
 
-    try:
-        resp = requests.get(
-            f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates",
-            params=params,
-            timeout=15,
-        )
-        resp.raise_for_status()
-        updates = resp.json().get("result") or []
-    except Exception as err:
-        print(f"خطا در دریافت آپدیت‌های تلگرام: {err}")
-        return
+    resp = requests.get(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates",
+        params=params,
+        timeout=15,
+    )
+    resp.raise_for_status()
+    updates = resp.json().get("result") or []
 
     if not updates:
-        print("درخواست جدیدی از تلگرام ثبت نشده است.")
+        print("آپدیت جدیدی در تلگرام نیست.")
         return
 
     max_offset = last_offset or 0
@@ -207,17 +172,13 @@ def main() -> None:
         if isinstance(cb, dict):
             cb_id = cb.get("id")
             cb_data = cb.get("data")
-            chat = ((cb.get("message") or {}).get("chat")) or {}
-            chat_id = str(chat.get("id") or "").strip()
+            chat_id = str((((cb.get("message") or {}).get("chat")) or {}).get("id") or "").strip()
 
             if cb_id:
                 try:
                     requests.post(
                         f"https://api.telegram.org/bot{BOT_TOKEN}/answerCallbackQuery",
-                        json={
-                            "callback_query_id": cb_id,
-                            "text": "در حال آماده‌سازی لیست...",
-                        },
+                        json={"callback_query_id": cb_id, "text": "در حال ارسال لیست..."},
                         timeout=10,
                     )
                 except Exception:
@@ -237,14 +198,14 @@ def main() -> None:
         save_offset(max_offset)
 
     if not target_chats:
-        print("آپدیت مرتبط با لیست جم‌ها ثبت نشده است.")
+        print("درخواست لیست یا کلیک دکمه ثبت نشده است.")
         return
 
     state = load_seen_items()
     msg_text = build_sorted_list_from_state(state)
     for cid in target_chats:
         send_message(cid, msg_text)
-    print(f"لیست از seen_items.json برای {len(target_chats)} چت ارسال شد.")
+    print(f"لیست با موفقیت برای {len(target_chats)} چت ارسال شد.")
 
 
 if __name__ == "__main__":
