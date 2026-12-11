@@ -1,4 +1,11 @@
 {
+  "c699f914-c97d-4846-854a-3017b0511088": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Rubiline"
+    ],
+    "price": 150.0
+  },
   "7c03804f-ca11-45b8-909d-4d2ca4d40606": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -943,13 +950,6 @@
       "Sea Green"
     ],
     "price": 130.0
-  },
-  "e1fbe4fe-ebc1-4cfa-bd82-ed1d2823fa9d": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Rubiline"
-    ],
-    "price": 190.0
   },
   "b54d433f-e8ab-4ac4-8b7a-11d152fc5b31": {
     "title": "Fractal Horns of Inner Abysm",
