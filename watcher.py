@@ -25,7 +25,7 @@ MARKET_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/159.0.0.0 Safari/537.36"
+        "Chrome/140.0.0.0 Safari/537.36"
     ),
     "Accept": "application/json, text/plain, */*",
     "Accept-Language": "en",
@@ -50,17 +50,7 @@ def extract_items_list(payload: object) -> list[dict]:
     return []
 
 
-def fetch_items() -> tuple[list[dict], str | None, dict | list | None]:
-    params = {
-        "gameId": "a8db",
-        "title": ITEM_TITLE,
-        "orderBy": "updated",
-        "orderDir": "desc",
-        "limit": 100,
-        "offset": 0,
-        "currency": "USD",
-    }
-
+def _query_v2(params: dict) -> tuple[list[dict], str | None, dict | list | None]:
     try:
         resp = requests.get(
             MARKET_URL,
@@ -75,6 +65,46 @@ def fetch_items() -> tuple[list[dict], str | None, dict | list | None]:
         return [], f"خطا در دریافت لیست آیتم‌ها: {err}", None
     except ValueError as err:
         return [], f"خطا در خواندن JSON پاسخ: {err}", None
+
+
+def fetch_items() -> tuple[list[dict], str | None, dict | list | None, str]:
+    params_by_title = {
+        "orderBy": "updated",
+        "orderDir": "desc",
+        "isLoggedIn": "false",
+        "gameId": "a8db",
+        "title": ITEM_TITLE,
+        "pageSize": 100,
+        "side": "market",
+        "currency": "USD",
+        "platform": "browse",
+        "pageToken": "",
+    }
+
+    items, err, raw = _query_v2(params_by_title)
+    if err:
+        return [], err, None, "by_title"
+    if len(items) > 0:
+        return items, None, raw, "by_title"
+
+    params_dota_recent = {
+        "orderBy": "updated",
+        "orderDir": "desc",
+        "isLoggedIn": "false",
+        "gameId": "a8db",
+        "pageSize": 100,
+        "side": "market",
+        "currency": "USD",
+        "platform": "browse",
+        "pageToken": "",
+    }
+
+    items_rec, err_rec, raw_rec = _query_v2(params_dota_recent)
+    if err_rec:
+        return [], err_rec, None, "dota_recent"
+
+    matched = [it for it in items_rec if is_tracked_variant(extract_title(it))]
+    return matched, None, raw_rec if raw_rec is not None else raw, "dota_recent"
 
 
 def extract_id(item: dict) -> str:
@@ -227,22 +257,17 @@ def send_telegram_alert(message: str) -> None:
 
 
 def main() -> None:
-    items, err_msg, raw_data = fetch_items()
+    items, err_msg, raw_data, mode = fetch_items()
     if err_msg:
         print(err_msg)
         return
 
-    print(f"تعداد آیتم دریافتی: {len(items)}")
+    print(f"حالت: {mode} | تعداد آیتم دریافتی: {len(items)}")
 
-    if len(items) == 0 and isinstance(raw_data, dict):
-        print(
-            f"پاسخ خالی بود؛ کلیدهای JSON: {list(raw_data.keys())} | "
-            f"نمونه: {str(raw_data)[:300]}"
-        )
-    elif len(items) > 0:
+    if len(items) > 0:
         sample = items[0]
         print(
-            f"نمونه آیتم اول -> title: {sample.get('title')} | "
+            f"نمونه آیتم -> title: {sample.get('title')} | "
             f"priceCents: {sample.get('priceCents')} | extra: {sample.get('extra')}"
         )
 
