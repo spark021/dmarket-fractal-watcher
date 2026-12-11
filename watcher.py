@@ -96,9 +96,10 @@ def fetch_items() -> tuple[list[dict], str | None, dict | list | None]:
         prepared = req.prepare()
         path_with_query = prepared.url.replace(API_HOST, "", 1)
         headers = build_signed_headers("GET", path_with_query, body="")
+        prepared.headers.update(headers)
 
         session = requests.Session()
-        resp = session.send(prepared, headers=headers, timeout=20)
+        resp = session.send(prepared, timeout=20)
         resp.raise_for_status()
         data = resp.json()
         return extract_items_list(data), None, data
