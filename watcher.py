@@ -202,7 +202,6 @@ def format_telegram_message(alerts: list[dict]) -> str:
         safe_title = html.escape(entry["title"])
         safe_gem = html.escape(entry["gem"])
         safe_price = html.escape(entry["price_text"])
-        safe_id = html.escape(entry["id"])
 
         if entry["kind"] == "جدید":
             status_line = "🆕 وضعیت: <b>آگهی جدید</b>"
@@ -213,122 +212,9 @@ def format_telegram_message(alerts: list[dict]) -> str:
             f"\n<b>{idx}. {safe_title}</b>\n"
             f"{status_line}\n"
             f"💎 جم Prismatic: <b>{safe_gem}</b>\n"
-            f"💵 قیمت: <b>{safe_price}</b>\n"
-            f"🆔 شناسه: <code>{safe_id}</code>"
+            f"💵 قیمت: <b>{safe_price}</b>"
         )
         blocks.append(block)
 
     footer = (
-        f"\n━━━━━━━━━━━━━━━━━━━━\n"
-        f'🔗 <a href="{html.escape(MARKET_PAGE_URL)}">مشاهده در DMarket</a>'
-    )
-    blocks.append(footer)
-    return "\n".join(blocks)
-
-
-def send_telegram_alert(message: str) -> None:
-    if not BOT_TOKEN or not CHAT_IDS:
-        print("BOT_TOKEN یا CHAT_IDS تنظیم نشده است؛ پیام ارسال نشد.")
-        return
-
-    api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    for chat_id in CHAT_IDS:
-        try:
-            r = requests.post(
-                api_url,
-                json={"chat_id": chat_id, "text": message, "parse_mode": "HTML"},
-                timeout=15,
-            )
-            r.raise_for_status()
-        except Exception as err:
-            print(f"خطا در ارسال پیام به {chat_id}: {err}")
-
-
-def main() -> None:
-    items, err_msg = fetch_all_fractal_offers()
-    if err_msg:
-        print(err_msg)
-        return
-
-    print(f"تعداد کل آفرهای دریافت‌شده: {len(items)}")
-
-    prev_state = load_seen_state()
-    is_initial_run = len(prev_state) == 0 and not STATE_FILE.exists()
-
-    next_state: dict[str, dict] = {}
-    alerts: list[dict] = []
-    no_prismatic_count = 0
-    excluded_gem_count = 0
-
-    for item in items:
-        offer_id = extract_offer_id(item)
-        if not offer_id:
-            continue
-
-        title = extract_title(item)
-        price_val = extract_price_usd(item)
-        prismatic_gems = extract_prismatic_gems(item)
-
-        next_state[offer_id] = {
-            "title": title,
-            "prismatic_gems": prismatic_gems,
-            "price": price_val,
-        }
-
-        if not prismatic_gems:
-            no_prismatic_count += 1
-            continue
-
-        allowed_gems = [
-            g for g in prismatic_gems if g.lower() != EXCLUDED_GEM.lower()
-        ]
-        if not allowed_gems:
-            excluded_gem_count += 1
-            continue
-
-        gem_label = " / ".join(allowed_gems)
-        prev_entry = prev_state.get(offer_id)
-        if is_initial_run:
-            continue
-
-        if prev_entry is None:
-            alerts.append({
-                "kind": "جدید",
-                "id": offer_id,
-                "title": title,
-                "gem": gem_label,
-                "price_text": format_price_usd(price_val),
-            })
-        else:
-            prev_price = prev_entry.get("price")
-            if price_val is not None and prev_price is not None and price_val != prev_price:
-                alerts.append({
-                    "kind": "آپدیت قیمت",
-                    "id": offer_id,
-                    "title": title,
-                    "gem": gem_label,
-                    "price_text": f"{format_price_usd(prev_price)} ⬅️ {format_price_usd(price_val)}",
-                })
-
-    save_seen_state(next_state)
-
-    eligible_count = len(next_state) - no_prismatic_count - excluded_gem_count
-    print(
-        f"بدون Prismatic Gem: {no_prismatic_count} | "
-        f"فقط {EXCLUDED_GEM}: {excluded_gem_count} | "
-        f"واجد شرایط: {eligible_count}"
-    )
-
-    if is_initial_run:
-        print(f"اجرای اولیه انجام شد؛ {len(next_state)} آفر در seen_items.json ثبت شد.")
-        return
-
-    if alerts:
-        send_telegram_alert(format_telegram_message(alerts))
-        print(f"ارسال شد: {len(alerts)} پیام تلگرام.")
-    else:
-        print("آفر جدید یا تغییر قیمتی با Prismatic Gem مجاز یافت نشد.")
-
-
-if __name__ == "__main__":
-    main()
+        f"\
