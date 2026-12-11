@@ -1,4 +1,18 @@
 {
+  "34070bcb-83a1-4d4a-9d95-a7d341df6f10": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Diretide Orange"
+    ],
+    "price": 60.08
+  },
+  "7985c7ed-6cd1-4e3c-9bce-a65a5412b665": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Red"
+    ],
+    "price": 69.0
+  },
   "28d49c69-8e5d-4b06-b552-56c597a4d8cf": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -57,20 +71,6 @@
       "Dungeon Doom"
     ],
     "price": 63.16
-  },
-  "9b8721dc-bbcb-4020-883b-858936f7b4ec": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Diretide Orange"
-    ],
-    "price": 60.05
-  },
-  "441980ae-c95d-4fbb-9643-04458064b37d": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Red"
-    ],
-    "price": 72.05
   },
   "2041babb-2805-46d3-80b1-1e90d289db4d": {
     "title": "Fractal Horns of Inner Abysm",
