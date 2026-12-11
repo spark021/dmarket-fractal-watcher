@@ -49,7 +49,21 @@ def extract_items_list(payload: object) -> list[dict]:
     return []
 
 
-def _request_market(params: dict) -> tuple[list[dict], str | None, dict | list | None]:
+def fetch_items() -> tuple[list[dict], str | None, dict | list | None]:
+    # استفاده از کوئری استاندارد v2 بدون پارامترهای نامعتبر fallback
+    params = {
+        "orderBy": "updated",
+        "orderDir": "desc",
+        "isLoggedIn": "false",
+        "treeFilters": "itemSlug[]=fractal-horns-of-inner-abysm",
+        "gameId": "a8db",
+        "pageSize": 100,
+        "side": "market",
+        "currency": "USD",
+        "platform": "browse",
+        "pageToken": "",
+    }
+
     try:
         resp = requests.get(
             MARKET_URL,
@@ -66,47 +80,8 @@ def _request_market(params: dict) -> tuple[list[dict], str | None, dict | list |
         return [], f"خطا در خواندن JSON پاسخ: {err}", None
 
 
-def fetch_items() -> tuple[list[dict], str | None, dict | list | None, str]:
-    params_primary = {
-        "orderBy": "updated",
-        "orderDir": "desc",
-        "isLoggedIn": "false",
-        "treeFilters": "itemSlug[]=fractal-horns-of-inner-abysm",
-        "gameId": "a8db",
-        "pageSize": 100,
-        "side": "market",
-        "currency": "USD",
-        "platform": "browse",
-        "pageToken": "",
-    }
-
-    items, err, raw = _request_market(params_primary)
-    if err:
-        return [], err, None, "primary"
-    if len(items) > 0:
-        return items, None, raw, "primary"
-
-    params_fallback = {
-        "orderBy": "updated",
-        "orderDir": "desc",
-        "title": ITEM_TITLE,
-        "gameId": "a8db",
-        "limit": 100,
-        "currency": "USD",
-        "offset": 0,
-    }
-
-    items_fb, err_fb, raw_fb = _request_market(params_fallback)
-    if err_fb:
-        return [], err_fb, None, "fallback"
-    if len(items_fb) > 0:
-        return items_fb, None, raw_fb, "fallback"
-
-    return [], None, raw_fb if raw_fb is not None else raw, "fallback"
-
-
 def extract_id(item: dict) -> str:
-    for key in ("itemId", "id", "assetId", "classId"):
+    for key in ("itemId", "id", "offerId", "assetId", "classId"):
         val = item.get(key)
         if isinstance(val, (str, int)) and str(val).strip():
             return str(val).strip()
@@ -129,15 +104,16 @@ def is_tracked_variant(title: str) -> bool:
 def extract_price_value(item: dict) -> float | None:
     price = item.get("price")
     if isinstance(price, dict):
-        usd = price.get("USD") or price.get("usd") or price.get("amount")
-        if usd is not None:
-            try:
-                val = float(usd)
-                if val > 500:
-                    val = val / 100.0
-                return round(val, 2)
-            except (ValueError, TypeError):
-                return None
+        for k in ("USD", "usd", "amount"):
+            usd = price.get(k)
+            if usd is not None:
+                try:
+                    val = float(usd)
+                    if val > 500:
+                        val = val / 100.0
+                    return round(val, 2)
+                except (ValueError, TypeError):
+                    return None
     elif isinstance(price, (int, float)):
         val = float(price)
         if val > 500:
@@ -159,7 +135,7 @@ def _find_prismatic_in_container(obj: object) -> str | None:
             if "prismatic" in kl and isinstance(v, str) and v.strip():
                 return v.strip()
             if (
-                kl in ("paintcolor", "gemcolor", "color", "name", "title")
+                kl in ("paintcolor", "gemcolor", "color", "name", "title", "value")
                 and isinstance(v, str)
                 and v.strip()
                 and "prismatic" in str(obj).lower()
@@ -243,17 +219,23 @@ def send_telegram_alert(message: str) -> None:
 
 
 def main() -> None:
-    items, err_msg, raw_data, mode = fetch_items()
+    items, err_msg, raw_data = fetch_items()
     if err_msg:
         print(err_msg)
         return
 
-    print(f"حالت درخواست: {mode} | تعداد آیتم دریافتی: {len(items)}")
+    print(f"تعداد آیتم دریافتی: {len(items)}")
 
     if len(items) == 0 and isinstance(raw_data, dict):
         print(
             f"پاسخ خالی بود؛ کلیدهای JSON: {list(raw_data.keys())} | "
             f"نمونه: {str(raw_data)[:300]}"
+        )
+    elif len(items) > 0:
+        sample = items[0]
+        print(
+            f"نمونه آیتم اول -> کلیدها: {list(sample.keys())} | "
+            f"extra: {sample.get('extra')} | title: {sample.get('title')}"
         )
 
     prev_state = load_seen_state()
