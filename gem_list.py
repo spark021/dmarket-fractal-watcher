@@ -203,4 +203,62 @@ def main() -> None:
         timeout=15,
     )
     resp.raise_for_status()
-    updates = resp.json().get("result")
+    updates = resp.json().get("result") or []
+    print(f"تعداد آپدیت دریافت‌شده: {len(updates)}")
+
+    if not updates:
+        return
+
+    max_offset = last_offset or 0
+    target_chats: set[str] = set()
+
+    for upd in updates:
+        if not isinstance(upd, dict):
+            continue
+        upd_id = upd.get("update_id")
+        if isinstance(upd_id, int) and upd_id >= max_offset:
+            max_offset = upd_id + 1
+
+        cb = upd.get("callback_query")
+        if isinstance(cb, dict):
+            cb_id = cb.get("id")
+            cb_data = cb.get("data")
+            chat_id = str((((cb.get("message") or {}).get("chat")) or {}).get("id") or "").strip()
+
+            if cb_data == BUTTON_CALLBACK_DATA and chat_id:
+                send_instant_ack(chat_id, cb_id=cb_id)
+                target_chats.add(chat_id)
+            elif cb_id:
+                try:
+                    requests.post(
+                        f"https://api.telegram.org/bot{BOT_TOKEN}/answerCallbackQuery",
+                        json={"callback_query_id": cb_id, "text": "در حال ارسال..."},
+                        timeout=10,
+                    )
+                except Exception:
+                    pass
+
+        msg = upd.get("message")
+        if isinstance(msg, dict):
+            txt = str(msg.get("text") or "").strip().lower()
+            chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
+            if txt in ("/list", "/start", "لیست") and chat_id:
+                send_instant_ack(chat_id)
+                target_chats.add(chat_id)
+
+    if max_offset > 0:
+        save_offset(max_offset)
+
+    if not target_chats:
+        print("هیچ درخواست /list یا کلیک دکمه‌ای در آپدیت‌ها نبود.")
+        return
+
+    state = load_seen_items()
+    groups = build_grouped_gem_list(state)
+    for cid in target_chats:
+        send_list_to_chat(cid, groups)
+        print(f"لیست ۳تایی برای {cid} ارسال شد.")
+
+
+if __name__ == "__main__":
+    main()
