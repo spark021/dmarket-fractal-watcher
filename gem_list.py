@@ -4,7 +4,11 @@ import os
 from pathlib import Path
 import requests
 
-BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+BOT_TOKEN = (
+    os.getenv("BOT_TOKEN", "").strip()
+    or os.getenv("NEW_BOT_TOKEN", "").strip()
+    or os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+)
 DEFAULT_TITLE = os.getenv("ITEM_TITLE", "Fractal Horns of Inner Abysm").strip()
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 TG_OFFSET_FILE = Path(os.getenv("TG_OFFSET_FILE", "tg_offset.txt"))
@@ -22,10 +26,12 @@ MARKET_PAGE_URL = (
 )
 
 BUTTON_CALLBACK_DATA = "list_special_gems"
+MAX_TG_LEN = 3500
 
 
 def load_seen_items() -> dict[str, dict]:
     if not STATE_FILE.exists():
+        print(f"فایل {STATE_FILE} پیدا نشد.")
         return {}
     try:
         data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
@@ -63,7 +69,7 @@ def get_keyboard() -> dict:
     }
 
 
-def build_sorted_list_from_state(state: dict[str, dict]) -> str:
+def build_sorted_entries_from_state(state: dict[str, dict]) -> list[dict]:
     rows: list[dict] = []
 
     for _offer_id, entry in state.items():
@@ -95,56 +101,77 @@ def build_sorted_list_from_state(state: dict[str, dict]) -> str:
         })
 
     rows.sort(key=lambda x: x["price"])
+    return rows
 
+
+def build_message_chunks(rows: list[dict]) -> list[str]:
     if not rows:
-        return "📭 در حال حاضر آیتمی با جم‌های مجاز در seen_items.json پیدا نشد."
+        return ["📭 در حال حاضر آیتمی با جم‌های مجاز در seen_items.json پیدا نشد."]
 
-    lines = [
-        f"📊 <b>لیست قیمت جم‌های خاص ({len(rows)} مورد - کم به زیاد)</b>",
-        "━━━━━━━━━━━━━━━━━━━━",
-    ]
+    header = f"📊 <b>لیست قیمت جم‌های خاص ({len(rows)} مورد - کم به زیاد)</b>\n━━━━━━━━━━━━━━━━━━━━"
+    footer = (
+        "\n━━━━━━━━━━━━━━━━━━━━\n"
+        f'🔗 <a href="{html.escape(MARKET_PAGE_URL)}">مشاهده در DMarket</a>'
+    )
+
+    chunks: list[str] = []
+    current = header
+    part_num = 1
+
     for idx, row in enumerate(rows, start=1):
         safe_title = html.escape(row["title"])
         safe_gem = html.escape(row["gem"])
-        lines.append(
+        block = (
             f"\n<b>{idx}. {safe_title}</b>\n"
             f"💎 جم: <b>{safe_gem}</b>\n"
             f"💵 قیمت: <b>${row['price']:.2f}</b>"
         )
+        if len(current) + len(block) + len(footer) > MAX_TG_LEN:
+            chunks.append(current)
+            part_num += 1
+            current = (
+                f"📊 <b>ادامه لیست قیمت جم‌های خاص (بخش {part_num})</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━{block}"
+            )
+        else:
+            current += block
 
-    lines.append(
-        "\n━━━━━━━━━━━━━━━━━━━━\n"
-        f'🔗 <a href="{html.escape(MARKET_PAGE_URL)}">مشاهده در DMarket</a>'
-    )
-    return "\n".join(lines)
+    current += footer
+    chunks.append(current)
+    return chunks
 
 
-def send_message(chat_id: str, text: str) -> None:
-    if not BOT_TOKEN:
-        return
+def send_list_to_chat(chat_id: str, rows: list[dict]) -> None:
+    chunks = build_message_chunks(rows)
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    r = requests.post(
-        url,
-        json={
+
+    for i, text in enumerate(chunks):
+        is_last = i == len(chunks) - 1
+        payload: dict = {
             "chat_id": chat_id,
             "text": text,
             "parse_mode": "HTML",
-            "reply_markup": get_keyboard(),
-        },
-        timeout=15,
-    )
-    r.raise_for_status()
+            "disable_web_page_preview": True,
+        }
+        if is_last:
+            payload["reply_markup"] = get_keyboard()
+
+        r = requests.post(url, json=payload, timeout=15)
+        if not r.ok:
+            print(f"Telegram API error ({r.status_code}): {r.text}")
+            r.raise_for_status()
 
 
 def main() -> None:
     if not BOT_TOKEN:
-        print("BOT_TOKEN تنظیم نشده است.")
+        print("توکن ربات در متغیرهای محیطی یافت نشد.")
         return
 
     params: dict = {"timeout": 1}
     last_offset = load_offset()
     if last_offset is not None:
         params["offset"] = last_offset
+    print(f"در حال دریافت آپدیت با offset={last_offset}...")
 
     resp = requests.get(
         f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates",
@@ -153,9 +180,9 @@ def main() -> None:
     )
     resp.raise_for_status()
     updates = resp.json().get("result") or []
+    print(f"تعداد آپدیت دریافت‌شده: {len(updates)}")
 
     if not updates:
-        print("آپدیت جدیدی در تلگرام نیست.")
         return
 
     max_offset = last_offset or 0
@@ -173,6 +200,7 @@ def main() -> None:
             cb_id = cb.get("id")
             cb_data = cb.get("data")
             chat_id = str((((cb.get("message") or {}).get("chat")) or {}).get("id") or "").strip()
+            print(f"کلیک دکمه در chat_id={chat_id} با data={cb_data}")
 
             if cb_id:
                 try:
@@ -191,6 +219,7 @@ def main() -> None:
         if isinstance(msg, dict):
             txt = str(msg.get("text") or "").strip().lower()
             chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
+            print(f"پیام دریافت‌شده در chat_id={chat_id}: {txt}")
             if txt in ("/list", "/start", "لیست") and chat_id:
                 target_chats.add(chat_id)
 
@@ -198,14 +227,14 @@ def main() -> None:
         save_offset(max_offset)
 
     if not target_chats:
-        print("درخواست لیست یا کلیک دکمه ثبت نشده است.")
+        print("هیچ درخواست /list یا کلیک دکمه‌ای در آپدیت‌ها نبود.")
         return
 
     state = load_seen_items()
-    msg_text = build_sorted_list_from_state(state)
+    rows = build_sorted_entries_from_state(state)
     for cid in target_chats:
-        send_message(cid, msg_text)
-    print(f"لیست با موفقیت برای {len(target_chats)} چت ارسال شد.")
+        send_list_to_chat(cid, rows)
+        print(f"لیست برای {cid} ارسال شد.")
 
 
 if __name__ == "__main__":
