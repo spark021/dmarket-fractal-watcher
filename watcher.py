@@ -47,29 +47,34 @@ def build_signed_headers(method: str, path_with_query: str, body: str = "") -> d
     return headers
 
 
-def try_params(name: str, params: dict) -> None:
-    try:
-        req = requests.Request("GET", f"{API_HOST}{OFFERS_PATH}", params=params)
-        prepared = req.prepare()
-        path_with_query = prepared.url.replace(API_HOST, "", 1)
-        headers = build_signed_headers("GET", path_with_query, body="")
-        prepared.headers.update(headers)
-
-        session = requests.Session()
-        resp = session.send(prepared, timeout=20)
-        print(f"[{name}] status={resp.status_code} | body={resp.text[:350]}")
-    except Exception as err:
-        print(f"[{name}] error={err}")
-
-
 def main() -> None:
     if not DMARKET_PUBLIC_KEY or not DMARKET_PRIVATE_KEY:
-        print("کلیدهای DMARKET_PUBLIC_KEY یا DMARKET_PRIVATE_KEY خالی هستند!")
+        print("کلیدهای API خالی هستند!")
         return
 
-    try_params("minimal_game", {"gameId": "a8db", "limit": "10"})
-    try_params("with_title", {"gameId": "a8db", "title": "Fractal Horns of Inner Abysm", "limit": "10"})
-    try_params("empty", {})
+    params = {"game_id": "dota2", "limit": "50"}
+    req = requests.Request("GET", f"{API_HOST}{OFFERS_PATH}", params=params)
+    prepared = req.prepare()
+    path_with_query = prepared.url.replace(API_HOST, "", 1)
+    headers = build_signed_headers("GET", path_with_query, body="")
+    prepared.headers.update(headers)
+
+    resp = requests.Session().send(prepared, timeout=20)
+    print(f"status={resp.status_code}")
+    data = resp.json()
+    items = data.get("items", []) if isinstance(data, dict) else []
+    print(f"total={data.get('total')} | fetched={len(items)}")
+
+    fractals = [
+        it for it in items
+        if "fractal horns of inner abysm" in str(it).lower()
+    ]
+    print(f"fractals_in_first_50={len(fractals)}")
+
+    sample = fractals[0] if fractals else (items[0] if items else None)
+    if sample:
+        print("sample_keys:", list(sample.keys()))
+        print("sample_json:", json.dumps(sample, ensure_ascii=False)[:1200])
 
 
 if __name__ == "__main__":
