@@ -10,7 +10,6 @@ BOT_TOKEN = (
     or os.getenv("NEW_BOT_TOKEN", "").strip()
     or os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 )
-DEFAULT_TITLE = os.getenv("ITEM_TITLE", "Fractal Horns of Inner Abysm").strip()
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 TG_OFFSET_FILE = Path(os.getenv("TG_OFFSET_FILE", "tg_offset.txt"))
 
@@ -91,7 +90,7 @@ def send_instant_ack(chat_id: str, cb_id: str | None = None) -> None:
             f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
             json={
                 "chat_id": chat_id,
-                "text": "⏳ درخواست لیست ثبت شد، در حال آماده‌سازی و ارسال...",
+                "text": "⏳ درخواست ثبت شد، در حال آماده‌سازی لیست...",
                 "disable_notification": True,
             },
             timeout=10,
@@ -100,8 +99,8 @@ def send_instant_ack(chat_id: str, cb_id: str | None = None) -> None:
         pass
 
 
-def build_grouped_gem_list(state: dict[str, dict]) -> list[dict]:
-    by_gem: dict[str, list[dict]] = defaultdict(list)
+def build_grouped_gem_list(state: dict[str, dict]) -> list[tuple[str, list[float]]]:
+    prices_by_gem: dict[str, list[float]] = defaultdict(list)
 
     for _offer_id, entry in state.items():
         price = entry.get("price")
@@ -116,78 +115,48 @@ def build_grouped_gem_list(state: dict[str, dict]) -> list[dict]:
         if not isinstance(gems, list) or not gems:
             continue
 
-        title = str(entry.get("title") or DEFAULT_TITLE).strip() or DEFAULT_TITLE
-
         for g in gems:
             gem_name = str(g or "").strip()
             if not gem_name:
                 continue
             if gem_name.lower() in EXCLUDED_GEMS:
                 continue
+            prices_by_gem[gem_name].append(price_val)
 
-            by_gem[gem_name].append({
-                "title": title,
-                "gem": gem_name,
-                "price": price_val,
-            })
+    groups: list[tuple[float, str, list[float]]] = []
+    for gem_name, p_list in prices_by_gem.items():
+        p_list.sort()
+        top_prices = p_list[:MAX_PER_GEM]
+        if top_prices:
+            groups.append((top_prices[0], gem_name, top_prices))
 
-    # مرتب‌سازی آیتم‌های هر جم از کم به زیاد و برداشتن حداکثر MAX_PER_GEM تا
-    gem_groups: list[tuple[float, str, list[dict]]] = []
-    for gem_name, items in by_gem.items():
-        items.sort(key=lambda x: x["price"])
-        top_items = items[:MAX_PER_GEM]
-        if top_items:
-            gem_groups.append((top_items[0]["price"], gem_name, top_items))
-
-    # مرتب‌سازی گروه‌های جم بر اساس ارزان‌ترین قیمت هر جم
-    gem_groups.sort(key=lambda x: (x[0], x[1].lower()))
-
-    ordered_rows: list[dict] = []
-    for _min_price, _gem_name, top_items in gem_groups:
-        ordered_rows.extend(top_items)
-
-    return ordered_rows
+    groups.sort(key=lambda x: (x[0], x[1].lower()))
+    return [(gem_name, top_prices) for _min_p, gem_name, top_prices in groups]
 
 
-def build_message_chunks(rows: list[dict]) -> list[str]:
-    if not rows:
-        return ["📭 در حال حاضر آیتمی با جم‌های مجاز در seen_items.json پیدا نشد."]
+def build_message_chunks(groups: list[tuple[str, list[float]]]) -> list[str]:
+    if not groups:
+        return ["📭 هیچ جم مجازی در seen_items.json پیدا نشد."]
 
-    header = (
-        f"📊 <b>لیست جم‌های خاص (حداکثر {MAX_PER_GEM} عدد از هر جم - پشت سر هم)</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━"
-    )
+    header = "💎 <b>لیست جم‌ها (حداکثر ۲ قیمت ارزان‌تر از هر جم)</b>\n──────────────"
     footer = (
-        "\n━━━━━━━━━━━━━━━━━━━━\n"
+        "\n──────────────\n"
         f'🔗 <a href="{html.escape(MARKET_PAGE_URL)}">مشاهده در DMarket</a>'
     )
 
     chunks: list[str] = []
     current = header
     part_num = 1
-    last_gem: str | None = None
 
-    for idx, row in enumerate(rows, start=1):
-        safe_title = html.escape(row["title"])
-        safe_gem = html.escape(row["gem"])
-
-        gem_header = ""
-        if row["gem"] != last_gem:
-            last_gem = row["gem"]
-            gem_header = f"\n💎 <b>{safe_gem}</b>"
-
-        block = (
-            f"{gem_header}\n"
-            f"<b>{idx}. {safe_title}</b> — 💵 <b>${row['price']:.2f}</b>"
-        )
+    for gem_name, prices in groups:
+        safe_gem = html.escape(gem_name)
+        price_lines = "\n".join(f"  • <b>${p:.2f}</b>" for p in prices)
+        block = f"\n💎 <b>{safe_gem}</b>\n{price_lines}"
 
         if len(current) + len(block) + len(footer) > MAX_TG_LEN:
             chunks.append(current)
             part_num += 1
-            current = (
-                f"📊 <b>ادامه لیست جم‌های خاص (بخش {part_num})</b>\n"
-                f"━━━━━━━━━━━━━━━━━━━━{block}"
-            )
+            current = f"💎 <b>ادامه لیست (بخش {part_num})</b>\n──────────────{block}"
         else:
             current += block
 
@@ -196,8 +165,8 @@ def build_message_chunks(rows: list[dict]) -> list[str]:
     return chunks
 
 
-def send_list_to_chat(chat_id: str, rows: list[dict]) -> None:
-    chunks = build_message_chunks(rows)
+def send_list_to_chat(chat_id: str, groups: list[tuple[str, list[float]]]) -> None:
+    chunks = build_message_chunks(groups)
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
 
     for i, text in enumerate(chunks):
@@ -255,7 +224,6 @@ def main() -> None:
             cb_id = cb.get("id")
             cb_data = cb.get("data")
             chat_id = str((((cb.get("message") or {}).get("chat")) or {}).get("id") or "").strip()
-            print(f"کلیک دکمه در chat_id={chat_id} با data={cb_data}")
 
             if cb_data == BUTTON_CALLBACK_DATA and chat_id:
                 send_instant_ack(chat_id, cb_id=cb_id)
@@ -274,7 +242,6 @@ def main() -> None:
         if isinstance(msg, dict):
             txt = str(msg.get("text") or "").strip().lower()
             chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
-            print(f"پیام دریافت‌شده در chat_id={chat_id}: {txt}")
             if txt in ("/list", "/start", "لیست") and chat_id:
                 send_instant_ack(chat_id)
                 target_chats.add(chat_id)
@@ -287,10 +254,10 @@ def main() -> None:
         return
 
     state = load_seen_items()
-    rows = build_grouped_gem_list(state)
+    groups = build_grouped_gem_list(state)
     for cid in target_chats:
-        send_list_to_chat(cid, rows)
-        print(f"لیست گروه‌بندی‌شده برای {cid} ارسال شد.")
+        send_list_to_chat(cid, groups)
+        print(f"لیست تمیز برای {cid} ارسال شد.")
 
 
 if __name__ == "__main__":
