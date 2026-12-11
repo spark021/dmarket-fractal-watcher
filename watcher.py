@@ -161,7 +161,7 @@ def extract_prismatic_gems(item: dict) -> list[str]:
             continue
         gem_type = str(g.get("type") or "").strip().lower()
         gem_name = str(g.get("name") or "").strip()
-        if gem_type == "prismatic" and gem_name:
+        if ("prismatic" in gem_type or "prismatic" in gem_name.lower()) and gem_name:
             prismatic_names.append(gem_name)
     return prismatic_names
 
@@ -276,11 +276,20 @@ def main() -> None:
 
     save_seen_state(next_state)
 
+    eligible_count = len(next_state) - no_prismatic_count - excluded_gem_count
     print(
         f"بدون Prismatic Gem: {no_prismatic_count} | "
         f"فقط {EXCLUDED_GEM}: {excluded_gem_count} | "
-        f"واجد شرایط: {len(next_state) - no_prismatic_count - excluded_gem_count}"
+        f"واجد شرایط: {eligible_count}"
     )
+
+    if eligible_count == 0 and items:
+        for it in items:
+            attrs = it.get("attributes") if isinstance(it, dict) else {}
+            d2 = attrs.get("dota2") if isinstance(attrs, dict) else {}
+            if isinstance(d2, dict) and d2.get("gems"):
+                print("نمونه gems در آیتم:", json.dumps(d2.get("gems"), ensure_ascii=False))
+                break
 
     if is_initial_run:
         print(f"اجرای اولیه انجام شد؛ {len(next_state)} آفر در seen_items.json ثبت شد.")
