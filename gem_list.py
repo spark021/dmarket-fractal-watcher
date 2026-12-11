@@ -214,29 +214,30 @@ def main() -> None:
                 try:
                     requests.post(
                         f"https://api.telegram.org/bot{BOT_TOKEN}/answerCallbackQuery",
-                        json={"callback_query_id": cb_id, "text": "در حال آماده‌سازی لیست..."},
+                        json={
+                            "callback_query_id": cb_id,
+                            "text": "در حال آماده‌سازی لیست...",
+                        },
                         timeout=10,
                     )
                 except Exception:
                     pass
 
             if cb_data == BUTTON_CALLBACK_DATA and chat_id:
-                if not CHAT_IDS or chat_id in CHAT_IDS:
-                    target_chats.add(chat_id)
+                target_chats.add(chat_id)
 
         msg = upd.get("message")
         if isinstance(msg, dict):
             txt = str(msg.get("text") or "").strip().lower()
             chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
             if txt in ("/list", "/start", "لیست") and chat_id:
-                if not CHAT_IDS or chat_id in CHAT_IDS:
-                    target_chats.add(chat_id)
+                target_chats.add(chat_id)
 
     if max_offset > 0:
         save_offset(max_offset)
 
     if not target_chats:
-        print("درخواست مرتبط با لیست جم‌ها ثبت نشده است.")
+        print("آپدیت مرتبط با لیست جم‌ها ثبت نشده است.")
         return
 
     state = load_seen_items()
