@@ -150,3 +150,72 @@ def _find_prismatic_in_container(obj: object) -> str | None:
 
 
 def extract_prismatic_gem(item: dict) -> str | None:
+    for container_key in ("extra", "attributes", "gems", "sockets", "stickers"):
+        if container_key in item:
+            found = _find_prismatic_in_container(item.get(container_key))
+            if found:
+                return found
+
+    for text_key in ("description", "title", "name"):
+        val = item.get(text_key)
+        if isinstance(val, str) and "prismatic" in val.lower():
+            for line in val.splitlines():
+                if "prismatic" in line.lower():
+                    cleaned = (
+                        line.replace("Prismatic Gem:", "")
+                        .replace("Prismatic:", "")
+                        .strip(" :-•*")
+                    )
+                    if cleaned:
+                        return cleaned
+            return "Prismatic Gem"
+
+    return None
+
+
+def load_seen_state() -> dict[str, dict]:
+    if not STATE_FILE.exists():
+        return {}
+    try:
+        data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return {
+                str(x): {"price": None, "prismatic_gem": None, "title": ITEM_TITLE}
+                for x in data
+            }
+        if isinstance(data, dict):
+            return {str(k): v for k, v in data.items() if isinstance(v, dict)}
+    except Exception:
+        pass
+    return {}
+
+
+def save_seen_state(state: dict[str, dict]) -> None:
+    STATE_FILE.write_text(
+        json.dumps(state, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+
+def send_telegram_alert(message: str) -> None:
+    if not BOT_TOKEN or not CHAT_IDS:
+        print("BOT_TOKEN یا CHAT_IDS تنظیم نشده است؛ پیام ارسال نشد.")
+        return
+
+    api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    for chat_id in CHAT_IDS:
+        try:
+            r = requests.post(
+                api_url,
+                json={"chat_id": chat_id, "text": message, "parse_mode": "HTML"},
+                timeout=15,
+            )
+            r.raise_for_status()
+        except Exception as err:
+            print(f"خطا در ارسال پیام به {chat_id}: {err}")
+
+
+def main() -> None:
+    items, err_msg, raw_data = fetch_items()
+    if err_msg:
+        print(err
