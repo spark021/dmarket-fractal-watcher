@@ -11,18 +11,16 @@ ITEM_TITLE = os.getenv("ITEM_TITLE", "Fractal Horns of Inner Abysm").strip()
 EXCLUDED_GEM = os.getenv("EXCLUDED_GEM", "Reflection's Shade").strip()
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 
-# فقط آدرس‌هایی که در همین گفتگو با آن‌ها کار کرده‌ایم؛ بدون حدس زدن دامنه‌های ناموجود
-MARKET_ENDPOINTS = [
-    "https://api.dmarket.com/exchange/v1/market/items",
-]
+MARKET_URL = "https://api.dmarket.com/exchange/v1/market/items/v2"
 
 MARKET_HEADERS = {
     "User-Agent": (
-        "Mozilla/5.0 (Linux; Android 13) "
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/124.0.0.0 Mobile Safari/537.36"
+        "Chrome/140.0.0.0 Safari/537.36"
     ),
     "Accept": "application/json, text/plain, */*",
+    "Referer": "https://dmarket.com/",
 }
 
 MARKET_PAGE_URL = (
@@ -44,30 +42,31 @@ def extract_items_list(payload: object) -> list[dict]:
 
 def fetch_items() -> tuple[list[dict], str | None]:
     params = {
-        "gameId": "a8db",
-        "title": ITEM_TITLE,
-        "limit": 50,
-        "offset": 0,
         "orderBy": "updated",
         "orderDir": "desc",
+        "isLoggedIn": "false",
+        "treeFilters": "itemSlug[]=fractal-horns-of-inner-abysm",
+        "gameId": "a8db",
+        "pageSize": 100,
+        "side": "market",
+        "currency": "USD",
+        "platform": "browse",
+        "pageToken": "",
     }
 
-    for url in MARKET_ENDPOINTS:
-        try:
-            resp = requests.get(
-                url,
-                params=params,
-                headers=MARKET_HEADERS,
-                timeout=20,
-            )
-            if resp.status_code == 410:
-                return [], f"اندپوینت {url} خطای 410 Gone داد (توسط DMarket غیرفعال شده است)."
-            resp.raise_for_status()
-            return extract_items_list(resp.json()), None
-        except requests.RequestException as err:
-            return [], f"خطا در اتصال به {url}: {err}"
-
-    return [], "هیچ اندپوینت فعالی تعریف نشده است."
+    try:
+        resp = requests.get(
+            MARKET_URL,
+            params=params,
+            headers=MARKET_HEADERS,
+            timeout=20,
+        )
+        resp.raise_for_status()
+        return extract_items_list(resp.json()), None
+    except requests.RequestException as err:
+        return [], f"خطا در دریافت لیست آیتم‌ها: {err}"
+    except ValueError as err:
+        return [], f"خطا در خواندن JSON پاسخ: {err}"
 
 
 def extract_id(item: dict) -> str:
@@ -150,7 +149,6 @@ def main() -> None:
     items, err_msg = fetch_items()
     if err_msg:
         print(err_msg)
-        print("برای ادامه نیاز به آدرس API فعال بازار DMarket در fetch_items داریم.")
         return
 
     previous_ids = load_seen_ids()
