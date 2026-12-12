@@ -1,4 +1,11 @@
 {
+  "ae07fe41-96e8-4471-a104-29690fcb4e5f": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Dungeon Doom"
+    ],
+    "price": 69.79
+  },
   "01588c08-b386-4b9d-b4b9-9ad0afc873f5": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -924,13 +931,6 @@
       "Unhallowed Ground"
     ],
     "price": 39.0
-  },
-  "e9130269-5a7b-4977-9545-a41380e02456": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Dungeon Doom"
-    ],
-    "price": 71.0
   },
   "1379743f-0f0c-42d7-b904-3b3ab279d714": {
     "title": "Fractal Horns of Inner Abysm",
