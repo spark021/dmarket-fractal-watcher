@@ -1,4 +1,11 @@
 {
+  "432985ef-47e4-4b64-a8d6-3cee7fad41a6": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Explosive Burst"
+    ],
+    "price": 38.0
+  },
   "e5d4fcd9-a025-43c2-926d-c9422d75d9d8": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -959,13 +966,6 @@
       "Sea Green"
     ],
     "price": 130.0
-  },
-  "b54d433f-e8ab-4ac4-8b7a-11d152fc5b31": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Explosive Burst"
-    ],
-    "price": 38.09
   },
   "a234fc8c-d7af-42fb-9590-c6a00580a2e9": {
     "title": "Fractal Horns of Inner Abysm - Horns",
