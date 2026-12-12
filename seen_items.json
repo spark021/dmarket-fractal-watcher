@@ -1,5 +1,47 @@
 {
-  "d100d450-ffd7-4139-ae26-4d702af396b1": {
+  "b607efc4-ab71-43cd-a469-0d9b0d118942": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 26.18
+  },
+  "00f17c8f-afd2-4bd9-b304-0edd3992ff3f": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 26.19
+  },
+  "51d3e3f5-c5e6-4ead-8dfc-44a20c4e5c07": {
+    "title": "Autographed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 35.78
+  },
+  "b7fe93ee-c2bc-4152-88f0-98de621dce62": {
+    "title": "Autographed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 35.78
+  },
+  "02cb4b46-5350-407b-9b79-3ca309018634": {
+    "title": "Autographed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 24.7
+  },
+  "2b3269fb-6cc5-44a5-83b7-198c9aea57f8": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Dredge Earth"
+    ],
+    "price": 24.7
+  },
+  "d88aff65-9727-4c26-8be6-eb450fddc4d0": {
     "title": "Fractal Horns of Inner Abysm",
     "prismatic_gems": [
       "Reflection's Shade"
@@ -422,42 +464,7 @@
     ],
     "price": 27.99
   },
-  "07c81acd-d0b4-48a5-a3e6-476e63c17c80": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 28.0
-  },
-  "0b9736e9-c0b6-41be-a558-56a5e827b612": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 28.0
-  },
   "39a65c60-91fc-4f6f-9519-1e804a45df22": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 28.0
-  },
-  "96547a22-397b-4d35-91cf-4a85bfdd7fb0": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 28.0
-  },
-  "9d59bf5f-55fc-42af-8312-4d8a147ea089": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 28.0
-  },
-  "a9a7d163-8feb-4e90-932b-7877c8f6f0f9": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [
       "Reflection's Shade"
@@ -1384,13 +1391,6 @@
     ],
     "price": 42.85
   },
-  "fe6e9528-05b6-4295-9d39-098c756349e3": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 27.5
-  },
   "e2029d9d-0857-4a03-9683-83d45a764a27": {
     "title": "Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -1560,20 +1560,6 @@
     ],
     "price": 59.9
   },
-  "d7950894-0d3b-469b-bb7e-e22c2a9f48d3": {
-    "title": "Autographed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 34.79
-  },
-  "1a8f6060-fd63-4a75-99cc-3fa65f2f2152": {
-    "title": "Autographed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 34.79
-  },
   "2ac155e5-e705-483f-9b59-c534091514ba": {
     "title": "Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -1726,13 +1712,6 @@
     ],
     "price": 200.0
   },
-  "9ef75e32-2664-43ab-a391-764f1a1f2556": {
-    "title": "Autographed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 34.8
-  },
   "67e674d8-d647-409d-b3d2-64d024e0e7ab": {
     "title": "Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -1758,13 +1737,6 @@
       "Crystalline Blue"
     ],
     "price": 80.0
-  },
-  "6062cba6-173a-4b86-86fd-0a2032048dc5": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Dredge Earth"
-    ],
-    "price": 38.0
   },
   "ed5cf30f-01d5-42df-82e0-42898b476174": {
     "title": "Fractal Horns of Inner Abysm",
