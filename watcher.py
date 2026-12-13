@@ -1,10 +1,8 @@
-import hashlib
-import hmac
+from collections import defaultdict
 import html
 import json
 import os
 from pathlib import Path
-import time
 import requests
 
 BOT_TOKEN = (
@@ -12,18 +10,10 @@ BOT_TOKEN = (
     or os.getenv("NEW_BOT_TOKEN", "").strip()
     or os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 )
-CHAT_IDS = [cid.strip() for cid in os.getenv("CHAT_IDS", "").split(",") if cid.strip()]
-
-DMARKET_PUBLIC_KEY = os.getenv("DMARKET_PUBLIC_KEY", "").strip()
-DMARKET_PRIVATE_KEY = os.getenv("DMARKET_PRIVATE_KEY", "").strip()
-DMARKET_API_URL = os.getenv("DMARKET_API_URL", "https://api.dmarket.com").strip().rstrip("/")
-
-ITEM_TITLE = os.getenv("ITEM_TITLE", "Fractal Horns of Inner Abysm").strip()
-MAX_PRICE = float(os.getenv("MAX_PRICE", "300"))
-LIMIT = int(os.getenv("LIMIT", "100"))
-
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 BLOCKED_FILE = Path(os.getenv("BLOCKED_FILE", "blocked_items.json"))
+TG_OFFSET_FILE = Path(os.getenv("TG_OFFSET_FILE", "tg_offset.txt"))
+LAST_UPD_FILE = Path("last_update_id.txt")
 
 EXCLUDED_GEMS = {
     "reflection's shade",
@@ -37,6 +27,9 @@ MARKET_PAGE_URL = (
     "?title=Fractal%20Horns%20of%20Inner%20Abysm&orderBy=updated&orderDir=desc"
 )
 
+MAX_PER_GEM = 3
+MAX_TG_LEN = 3500
+
 
 def load_json_dict(path: Path) -> dict[str, dict]:
     if not path.exists():
@@ -45,168 +38,32 @@ def load_json_dict(path: Path) -> dict[str, dict]:
         data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             return {str(k): v for k, v in data.items() if isinstance(v, dict)}
-    except Exception as err:
-        print(f"خطا در خواندن {path}: {err}")
+    except Exception:
+        pass
     return {}
 
 
 def save_json_dict(path: Path, data: dict[str, dict]) -> None:
-    path.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def sign_dmarket_request(method: str, path_and_query: str, body: str = "") -> dict[str, str]:
-    timestamp = str(int(time.time()))
-    string_to_sign = f"{method.upper()}{path_and_query}{body}{timestamp}"
-
-    headers: dict[str, str] = {
-        "Accept": "application/json",
-    }
-
-    if DMARKET_PUBLIC_KEY and DMARKET_PRIVATE_KEY:
-        try:
-            key_bytes = bytes.fromhex(DMARKET_PRIVATE_KEY)
-        except ValueError:
-            key_bytes = DMARKET_PRIVATE_KEY.encode("utf-8")
-
-        signature = hmac.new(
-            key_bytes,
-            string_to_sign.encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
-        headers.update({
-            "X-Api-Key": DMARKET_PUBLIC_KEY,
-            "X-Sign-Date": timestamp,
-            "X-Request-Sign": f"dmar {signature}",
-        })
-    elif DMARKET_PUBLIC_KEY:
-        headers["X-Api-Key"] = DMARKET_PUBLIC_KEY
-
-    return headers
-
-
-def extract_gems(offer: dict) -> list[str]:
-    gems: list[str] = []
-
-    extra = offer.get("extra") or {}
-    if isinstance(extra, dict):
-        for key in ("paintEffect", "prismatic", "gems", "attributes"):
-            val = extra.get(key)
-            if isinstance(val, str) and val.strip():
-                gems.append(val.strip())
-            elif isinstance(val, list):
-                for item in val:
-                    if isinstance(item, str) and item.strip():
-                        gems.append(item.strip())
-                    elif isinstance(item, dict):
-                        name = str(item.get("name") or item.get("title") or "").strip()
-                        if name:
-                            gems.append(name)
-
-    attrs = offer.get("attributes") or []
-    if isinstance(attrs, list):
-        for attr in attrs:
-            if isinstance(attr, dict):
-                name = str(attr.get("name") or "").strip()
-                val = str(attr.get("value") or "").strip()
-                if "prismatic" in name.lower() and val:
-                    gems.append(val)
-
-    unique_gems: list[str] = []
-    for g in gems:
-        if g not in unique_gems:
-            unique_gems.append(g)
-    return unique_gems
-
-
-def extract_price_usd(offer: dict) -> float | None:
-    price_obj = offer.get("price")
-    if isinstance(price_obj, dict):
-        raw = price_obj.get("USD") or price_obj.get("amount")
-    else:
-        raw = price_obj
-
-    if raw is None:
+def read_int(path: Path) -> int | None:
+    if not path.exists():
         return None
     try:
-        val = float(raw)
-        if val > 10000:
-            val = val / 100.0
-        return round(val, 2)
-    except (ValueError, TypeError):
+        s = path.read_text(encoding="utf-8").strip()
+        return int(s) if s else None
+    except Exception:
         return None
 
 
-def parse_offers_payload(data: dict) -> dict[str, dict]:
-    objects = data.get("objects") or data.get("items") or []
-    print(f"تعداد کل آفرهای دریافت‌شده: {len(objects)}")
-
-    current_items: dict[str, dict] = {}
-    for obj in objects:
-        if not isinstance(obj, dict):
-            continue
-        offer_id = str(obj.get("id") or obj.get("itemId") or "").strip()
-        if not offer_id:
-            continue
-
-        title = str(obj.get("title") or ITEM_TITLE).strip()
-        price = extract_price_usd(obj)
-        if price is None or price > MAX_PRICE:
-            continue
-
-        gems = extract_gems(obj)
-        current_items[offer_id] = {
-            "title": title,
-            "prismatic_gems": gems,
-            "price": price,
-        }
-    return current_items
+def write_int(path: Path, val: int) -> None:
+    path.write_text(f"{val}\n", encoding="utf-8")
 
 
-def fetch_offers() -> dict[str, dict] | None:
-    encoded_title = requests.utils.quote(ITEM_TITLE)
-    candidate_paths = [
-        f"/marketplace-api/v1/items?gameId=a8db&title={encoded_title}&limit={LIMIT}&currency=USD",
-        f"/exchange/v1/market/items?gameId=a8db&title={encoded_title}&limit={LIMIT}&offset=0&currency=USD",
-    ]
-
-    for path_and_query in candidate_paths:
-        url = f"{DMARKET_API_URL}{path_and_query}"
-        headers = sign_dmarket_request("GET", path_and_query)
-        try:
-            resp = requests.get(url, headers=headers, timeout=20)
-            if resp.status_code == 410:
-                print(f"اندپوینت {path_and_query.split('?')[0]} منسوخ شده است (410).")
-                continue
-            resp.raise_for_status()
-            return parse_offers_payload(resp.json() or {})
-        except requests.HTTPError as err:
-            print(f"خطای HTTP در {path_and_query.split('?')[0]}: {err}")
-        except Exception as err:
-            print(f"خطا در دریافت آفرها: {err}")
-
-    return None
-
-
-def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> None:
+def send_message(chat_id: str, text: str) -> None:
     if not BOT_TOKEN:
         return
-    title = html.escape(str(item_info.get("title") or ITEM_TITLE))
-    gems = item_info.get("prismatic_gems") or []
-    gem_text = html.escape(" / ".join(gems)) if gems else "بدون جم"
-    price = float(item_info.get("price") or 0.0)
-    short_id = html.escape(item_id[:8])
-
-    text = (
-        f"🔔 <b>{title}</b>\n"
-        f"💎 جم: <b>{gem_text}</b>\n"
-        f"💵 قیمت: <b>${price:.2f}</b>\n"
-        f"🚫 بلاک: <code>/block {short_id}</code>\n"
-        f'🔗 <a href="{html.escape(MARKET_PAGE_URL)}">مشاهده در DMarket</a>'
-    )
-
     r = requests.post(
         f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
         json={
@@ -218,54 +75,208 @@ def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> None:
         timeout=15,
     )
     if not r.ok:
-        print(f"خطا در ارسال پیام تلگرام ({r.status_code}): {r.text}")
+        r.raise_for_status()
+
+
+def find_matching_key(target: str, mapping: dict[str, dict]) -> str | None:
+    if target in mapping:
+        return target
+    low = target.lower()
+    for k in mapping:
+        if k.lower() == low or k.lower().startswith(low):
+            return k
+    return None
+
+
+def handle_block_command(raw_text: str, state: dict[str, dict], blocked: dict[str, dict]) -> str:
+    parts = raw_text.strip().split()
+    arg = parts[1].strip() if len(parts) > 1 else ""
+
+    if not arg or arg.lower() == "list":
+        if not blocked:
+            return "📭 در حال حاضر هیچ آیتمی بلاک نشده است."
+        lines = [f"🚫 <b>لیست آیتم‌های بلاک‌شده ({len(blocked)} مورد):</b>", "──────────────"]
+        for idx, (item_id, info) in enumerate(blocked.items(), start=1):
+            gems_txt = " / ".join(info.get("prismatic_gems") or []) or "بدون جم"
+            price_val = info.get("price")
+            price_txt = f"${float(price_val):.2f}" if price_val is not None else "نامشخص"
+            lines.append(
+                f"\n<b>{idx}.</b> <code>{html.escape(item_id[:8])}</code>\n"
+                f"💎 {html.escape(gems_txt)} — 💵 <b>{price_txt}</b>"
+            )
+        lines.append("\nبرای آزادسازی: <code>/unblock کد</code>")
+        return "\n".join(lines)
+
+    matched_id = find_matching_key(arg, state) or find_matching_key(arg, blocked)
+    if not matched_id:
+        return f"❌ آیتمی با کد <code>{html.escape(arg)}</code> در لیست فعلی پیدا نشد."
+
+    entry = state.get(matched_id) or blocked.get(matched_id) or {}
+    blocked[matched_id] = {
+        "title": entry.get("title", "Fractal Horns of Inner Abysm"),
+        "prismatic_gems": entry.get("prismatic_gems", []),
+        "price": entry.get("price"),
+    }
+    save_json_dict(BLOCKED_FILE, blocked)
+
+    gems_txt = " / ".join(entry.get("prismatic_gems") or []) or "بدون جم"
+    price_val = entry.get("price")
+    price_txt = f"${float(price_val):.2f}" if price_val is not None else "نامشخص"
+    return (
+        f"🚫 آیتم بلاک شد:\n"
+        f"کد: <code>{html.escape(matched_id[:8])}</code>\n"
+        f"💎 {html.escape(gems_txt)} — 💵 <b>{price_txt}</b>"
+    )
+
+
+def handle_unblock_command(raw_text: str, blocked: dict[str, dict]) -> str:
+    parts = raw_text.strip().split()
+    arg = parts[1].strip() if len(parts) > 1 else ""
+
+    if not arg:
+        return "⚠️ لطفاً کد آیتم را وارد کنید. مثال:\n<code>/unblock کد</code>"
+
+    matched_id = find_matching_key(arg, blocked)
+    if not matched_id:
+        return f"❌ کد <code>{html.escape(arg)}</code> در لیست بلاک‌ها نیست."
+
+    info = blocked.pop(matched_id)
+    save_json_dict(BLOCKED_FILE, blocked)
+    gems_txt = " / ".join(info.get("prismatic_gems") or []) or "بدون جم"
+    return f"✅ آیتم <code>{html.escape(matched_id[:8])}</code> ({html.escape(gems_txt)}) آزاد شد."
+
+
+def build_grouped_gem_list(state: dict[str, dict], blocked: dict[str, dict]) -> list[tuple[str, list[float]]]:
+    prices_by_gem: dict[str, list[float]] = defaultdict(list)
+
+    for offer_id, entry in state.items():
+        if offer_id in blocked:
+            continue
+        price = entry.get("price")
+        if price is None:
+            continue
+        try:
+            price_val = round(float(price), 2)
+        except (ValueError, TypeError):
+            continue
+
+        gems = entry.get("prismatic_gems")
+        if not isinstance(gems, list) or not gems:
+            continue
+
+        for g in gems:
+            gem_name = str(g or "").strip()
+            if not gem_name or gem_name.lower() in EXCLUDED_GEMS:
+                continue
+            prices_by_gem[gem_name].append(price_val)
+
+    groups: list[tuple[float, str, list[float]]] = []
+    for gem_name, p_list in prices_by_gem.items():
+        p_list.sort()
+        top_prices = p_list[:MAX_PER_GEM]
+        if top_prices:
+            groups.append((top_prices[0], gem_name, top_prices))
+
+    groups.sort(key=lambda x: (x[0], x[1].lower()))
+    return [(gem_name, top_prices) for _min_p, gem_name, top_prices in groups]
+
+
+def build_message_chunks(groups: list[tuple[str, list[float]]]) -> list[str]:
+    if not groups:
+        return ["📭 هیچ جم مجازی در seen_items.json پیدا نشد."]
+
+    header = f"💎 <b>لیست جم‌ها (حداکثر {MAX_PER_GEM} قیمت ارزان‌تر از هر جم)</b>\n──────────────"
+    footer = (
+        "\n──────────────\n"
+        f'🔗 <a href="{html.escape(MARKET_PAGE_URL)}">مشاهده در DMarket</a>'
+    )
+
+    chunks: list[str] = []
+    current = header
+    part_num = 1
+
+    for gem_name, prices in groups:
+        safe_gem = html.escape(gem_name)
+        price_lines = "\n".join(f"  • <b>${p:.2f}</b>" for p in prices)
+        block = f"\n💎 <b>{safe_gem}</b>\n{price_lines}"
+
+        if len(current) + len(block) + len(footer) > MAX_TG_LEN:
+            chunks.append(current)
+            part_num += 1
+            current = f"💎 <b>ادامه لیست (بخش {part_num})</b>\n──────────────{block}"
+        else:
+            current += block
+
+    current += footer
+    chunks.append(current)
+    return chunks
+
+
+def send_list_to_chat(chat_id: str, groups: list[tuple[str, list[float]]]) -> None:
+    for text in build_message_chunks(groups):
+        send_message(chat_id, text)
 
 
 def main() -> None:
-    seen_items = load_json_dict(STATE_FILE)
-    blocked_items = load_json_dict(BLOCKED_FILE)
-
-    current_items = fetch_offers()
-    if current_items is None:
-        print("دریافت لیست جدید از API ناموفق بود؛ اجرای gem_list.py ادامه می‌یابد.")
+    if not BOT_TOKEN:
         return
 
-    active_ids = set(current_items.keys())
+    offset = read_int(TG_OFFSET_FILE)
+    last_done_upd = read_int(LAST_UPD_FILE)
 
-    if blocked_items:
-        cleaned_blocked = {k: v for k, v in blocked_items.items() if k in active_ids}
-        removed_count = len(blocked_items) - len(cleaned_blocked)
-        if removed_count > 0:
-            print(f"{removed_count} آیتم بلاک‌شده از DMarket خارج شد و از بلاک آزاد گردید.")
-            blocked_items = cleaned_blocked
-            save_json_dict(BLOCKED_FILE, blocked_items)
+    params: dict = {"timeout": 1, "allowed_updates": ["message"]}
+    if offset is not None:
+        params["offset"] = offset
 
-    sent_count = 0
-    for item_id, info in current_items.items():
-        if item_id in blocked_items:
+    resp = requests.get(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates",
+        params=params,
+        timeout=15,
+    )
+    resp.raise_for_status()
+    updates = resp.json().get("result") or []
+    if not updates:
+        return
+
+    new_updates = []
+    max_id = last_done_upd or 0
+    for u in updates:
+        if not isinstance(u, dict):
+            continue
+        uid = u.get("update_id")
+        if isinstance(uid, int):
+            if uid > max_id:
+                max_id = uid
+            if last_done_upd is not None and uid <= last_done_upd:
+                continue
+        new_updates.append(u)
+
+    if max_id > 0:
+        write_int(TG_OFFSET_FILE, max_id + 1)
+        write_int(LAST_UPD_FILE, max_id)
+
+    if not new_updates:
+        return
+
+    state = load_json_dict(STATE_FILE)
+    blocked = load_json_dict(BLOCKED_FILE)
+
+    for upd in new_updates:
+        msg = upd.get("message")
+        if not isinstance(msg, dict):
+            continue
+        raw_txt = str(msg.get("text") or "").strip()
+        low_txt = raw_txt.lower()
+        chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
+        if not chat_id or not raw_txt:
             continue
 
-        gems = info.get("prismatic_gems") or []
-        has_allowed_gem = any(
-            str(g).strip().lower() not in EXCLUDED_GEMS
-            for g in gems
-            if str(g).strip()
-        )
-        if not has_allowed_gem:
-            continue
-
-        prev = seen_items.get(item_id)
-        is_new = prev is None
-        price_changed = (not is_new) and (prev.get("price") != info.get("price"))
-
-        if is_new or price_changed:
-            for cid in CHAT_IDS:
-                send_telegram_alert(cid, item_id, info)
-                sent_count += 1
-
-    print(f"تعداد پیام هشدار ارسال‌شده: {sent_count}")
-    seen_items.update(current_items)
-    save_json_dict(STATE_FILE, seen_items)
+        if low_txt in ("/list", "/start", "لیست"):
+            send_list_to_chat(chat_id, build_grouped_gem_list(state, blocked))
+        elif low_txt.startswith("/block"):
+            send_message(chat_id, handle_block_command(raw_txt, state, blocked))
+        elif low_txt.startswith("/unblock"):
+            send_message(chat_id, handle_unblock_command(raw_txt, blocked))
 
 
 if __name__ == "__main__":
