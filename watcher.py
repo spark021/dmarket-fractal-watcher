@@ -89,7 +89,7 @@ def sign_dmarket_request(method: str, path_and_query: str, body: str = "") -> di
 
 
 def collect_strings_from_obj(obj: object, out: list[str], depth: int = 0) -> None:
-    if depth > 5 or obj is None:
+    if depth > 6 or obj is None:
         return
     if isinstance(obj, str):
         s = obj.strip()
@@ -101,24 +101,27 @@ def collect_strings_from_obj(obj: object, out: list[str], depth: int = 0) -> Non
     elif isinstance(obj, dict):
         for k, v in obj.items():
             kl = str(k).lower()
-            if any(w in kl for w in ("gem", "prismatic", "paint", "effect", "name", "title", "value", "extra", "attributes")):
+            if any(w in kl for w in ("gem", "prismatic", "paint", "effect", "name", "title", "value", "color")):
                 collect_strings_from_obj(v, out, depth + 1)
 
 
 def extract_gems(offer: dict) -> list[str]:
     gems: list[str] = []
-    raw_vals: list[str] = []
-    collect_strings_from_obj(offer, raw_vals)
-
-    for s in raw_vals:
-        low = s.lower()
-        if (
-            low != ITEM_TITLE.lower()
-            and not s.isdigit()
-            and low not in ("dota 2", "dota2", "arcana", "terrorblade", "usd", "market", "buy", "sell")
-            and not s.startswith("http")
-        ):
-            gems.append(s)
+    for section_key in ("dota2", "extra", "attributes"):
+        section = offer.get(section_key)
+        if section is not None:
+            raw_vals: list[str] = []
+            collect_strings_from_obj(section, raw_vals)
+            for s in raw_vals:
+                low = s.lower()
+                if (
+                    low != ITEM_TITLE.lower()
+                    and not s.isdigit()
+                    and low not in ("dota 2", "dota2", "arcana", "terrorblade", "exalted", "inscribed", "usd", "market")
+                    and not s.startswith("http")
+                    and not s.startswith("#")
+                ):
+                    gems.append(s)
 
     unique_gems: list[str] = []
     for g in gems:
@@ -128,25 +131,22 @@ def extract_gems(offer: dict) -> list[str]:
 
 
 def extract_id(offer: dict) -> str:
-    for k in ("id", "offerId", "itemId", "assetId"):
+    for k in ("offerId", "id", "itemId", "assetId"):
         v = offer.get(k)
         if v is not None and str(v).strip():
             return str(v).strip()
-
-    extra = offer.get("extra")
-    if isinstance(extra, dict):
-        for k in ("offerId", "itemId", "assetId", "id"):
-            v = extra.get(k)
-            if v is not None and str(v).strip():
-                return str(v).strip()
-
     return ""
 
 
 def extract_price_usd(offer: dict) -> float | None:
     raw = None
-    price_obj = offer.get("price")
+    if offer.get("priceCents") is not None:
+        try:
+            return round(float(offer["priceCents"]) / 100.0, 2)
+        except (ValueError, TypeError):
+            pass
 
+    price_obj = offer.get("price")
     if isinstance(price_obj, dict):
         raw = (
             price_obj.get("USD")
@@ -156,12 +156,6 @@ def extract_price_usd(offer: dict) -> float | None:
         )
     elif price_obj is not None:
         raw = price_obj
-
-    if raw is None:
-        for k in ("priceUsd", "price_usd", "amount", "usdPrice"):
-            if offer.get(k) is not None:
-                raw = offer.get(k)
-                break
 
     if raw is None:
         return None
@@ -187,19 +181,16 @@ def parse_offers_payload(data: dict) -> dict[str, dict]:
     no_price_count = 0
     over_price_count = 0
 
-    for idx, obj in enumerate(offers):
+    for obj in offers:
         if not isinstance(obj, dict):
             continue
-
-        if idx == 0:
-            print(f"نمونه کلیدهای اولین آفر: {list(obj.keys())} | price: {obj.get('price')}")
 
         offer_id = extract_id(obj)
         if not offer_id:
             no_id_count += 1
             continue
 
-        title = str(obj.get("title") or ITEM_TITLE).strip()
+        title = str(obj.get("title") or obj.get("name") or ITEM_TITLE).strip()
         price = extract_price_usd(obj)
         if price is None:
             no_price_count += 1
