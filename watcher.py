@@ -143,8 +143,10 @@ def extract_price_usd(offer: dict) -> float | None:
 
 
 def parse_offers_payload(data: dict) -> dict[str, dict]:
-    objects = data.get("objects") or data.get("items") or []
-    print(f"تعداد کل آفرهای دریافت‌شده: {len(objects)}")
+    objects = data.get("objects") or data.get("items") or data.get("data") or []
+    if not isinstance(objects, list):
+        objects = []
+    print(f"تعداد کل آفرهای دریافت‌شده: {len(objects)} | کلیدهای پاسخ: {list(data.keys())}")
 
     current_items: dict[str, dict] = {}
     for obj in objects:
@@ -175,10 +177,9 @@ def fetch_offers() -> dict[str, dict] | None:
         f"?title={encoded_title}"
         f"&orderBy=updated&orderDir=desc"
         f"&isLoggedIn=false"
-        f"&treeFilters=rarity%3Darcana"
         f"&gameId={GAME_ID}"
         f"&pageSize={LIMIT}"
-        f"&side=market&currency=USD&platform=browser&pageToken="
+        f"&side=market&currency=USD&platform=browser"
     )
 
     url = f"{DMARKET_API_URL}{path_and_query}"
