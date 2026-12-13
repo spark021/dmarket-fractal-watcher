@@ -89,7 +89,7 @@ def sign_dmarket_request(method: str, path_and_query: str, body: str = "") -> di
 
 
 def collect_strings_from_obj(obj: object, out: list[str], depth: int = 0) -> None:
-    if depth > 4 or obj is None:
+    if depth > 5 or obj is None:
         return
     if isinstance(obj, str):
         s = obj.strip()
@@ -101,21 +101,24 @@ def collect_strings_from_obj(obj: object, out: list[str], depth: int = 0) -> Non
     elif isinstance(obj, dict):
         for k, v in obj.items():
             kl = str(k).lower()
-            if any(w in kl for w in ("gem", "prismatic", "paint", "effect", "name", "title", "value")):
+            if any(w in kl for w in ("gem", "prismatic", "paint", "effect", "name", "title", "value", "extra", "attributes")):
                 collect_strings_from_obj(v, out, depth + 1)
 
 
 def extract_gems(offer: dict) -> list[str]:
     gems: list[str] = []
+    raw_vals: list[str] = []
+    collect_strings_from_obj(offer, raw_vals)
 
-    for section_key in ("extra", "attributes"):
-        section = offer.get(section_key)
-        if section is not None:
-            raw_vals: list[str] = []
-            collect_strings_from_obj(section, raw_vals)
-            for s in raw_vals:
-                if s.lower() != ITEM_TITLE.lower() and not s.isdigit():
-                    gems.append(s)
+    for s in raw_vals:
+        low = s.lower()
+        if (
+            low != ITEM_TITLE.lower()
+            and not s.isdigit()
+            and low not in ("dota 2", "dota2", "arcana", "terrorblade", "usd", "market", "buy", "sell")
+            and not s.startswith("http")
+        ):
+            gems.append(s)
 
     unique_gems: list[str] = []
     for g in gems:
@@ -131,6 +134,9 @@ def extract_price_usd(offer: dict) -> float | None:
     else:
         raw = price_obj
 
+    if raw is None and isinstance(offer.get("priceUsd"), (int, float, str)):
+        raw = offer.get("priceUsd")
+
     if raw is None:
         return None
     try:
@@ -143,16 +149,23 @@ def extract_price_usd(offer: dict) -> float | None:
 
 
 def parse_offers_payload(data: dict) -> dict[str, dict]:
-    objects = data.get("objects") or data.get("items") or data.get("data") or []
-    if not isinstance(objects, list):
-        objects = []
-    print(f"تعداد کل آفرهای دریافت‌شده: {len(objects)} | کلیدهای پاسخ: {list(data.keys())}")
+    offers = data.get("offers") or data.get("objects") or data.get("items") or []
+    if not isinstance(offers, list):
+        offers = []
+    total = data.get("total", len(offers))
+    print(f"تعداد کل آفرهای دریافت‌شده: {len(offers)} (total: {total})")
 
     current_items: dict[str, dict] = {}
-    for obj in objects:
+    for obj in offers:
         if not isinstance(obj, dict):
             continue
-        offer_id = str(obj.get("id") or obj.get("itemId") or obj.get("assetId") or "").strip()
+        offer_id = str(
+            obj.get("id")
+            or obj.get("offerId")
+            or obj.get("itemId")
+            or obj.get("assetId")
+            or ""
+        ).strip()
         if not offer_id:
             continue
 
