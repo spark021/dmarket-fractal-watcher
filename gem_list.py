@@ -13,7 +13,7 @@ BOT_TOKEN = (
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 BLOCKED_FILE = Path(os.getenv("BLOCKED_FILE", "blocked_items.json"))
 TG_OFFSET_FILE = Path(os.getenv("TG_OFFSET_FILE", "tg_offset.txt"))
-PROCESSED_FILE = Path(os.getenv("PROCESSED_FILE", "processed_updates.json"))
+LAST_UPD_FILE = Path("last_update_id.txt")
 
 EXCLUDED_GEMS = {
     "reflection's shade",
@@ -38,54 +38,27 @@ def load_json_dict(path: Path) -> dict[str, dict]:
         data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             return {str(k): v for k, v in data.items() if isinstance(v, dict)}
-    except Exception as err:
-        print(f"خطا در خواندن {path}: {err}")
+    except Exception:
+        pass
     return {}
 
 
 def save_json_dict(path: Path, data: dict[str, dict]) -> None:
-    path.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def load_processed() -> dict:
-    if not PROCESSED_FILE.exists():
-        return {"update_ids": [], "message_ids": []}
-    try:
-        data = json.loads(PROCESSED_FILE.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return {
-                "update_ids": [int(x) for x in (data.get("update_ids") or []) if str(x).isdigit()],
-                "message_ids": [int(x) for x in (data.get("message_ids") or []) if str(x).isdigit()],
-            }
-    except Exception:
-        pass
-    return {"update_ids": [], "message_ids": []}
-
-
-def save_processed(proc: dict) -> None:
-    proc["update_ids"] = proc.get("update_ids", [])[-500:]
-    proc["message_ids"] = proc.get("message_ids", [])[-500:]
-    PROCESSED_FILE.write_text(
-        json.dumps(proc, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-
-
-def load_offset() -> int | None:
-    if not TG_OFFSET_FILE.exists():
+def read_int(path: Path) -> int | None:
+    if not path.exists():
         return None
     try:
-        raw = TG_OFFSET_FILE.read_text(encoding="utf-8").strip()
-        return int(raw) if raw else None
+        s = path.read_text(encoding="utf-8").strip()
+        return int(s) if s else None
     except Exception:
         return None
 
 
-def save_offset(offset: int) -> None:
-    TG_OFFSET_FILE.write_text(f"{offset}\n", encoding="utf-8")
+def write_int(path: Path, val: int) -> None:
+    path.write_text(f"{val}\n", encoding="utf-8")
 
 
 def send_message(chat_id: str, text: str) -> None:
@@ -102,7 +75,6 @@ def send_message(chat_id: str, text: str) -> None:
         timeout=15,
     )
     if not r.ok:
-        print(f"Telegram API error ({r.status_code}): {r.text}")
         r.raise_for_status()
 
 
@@ -128,9 +100,8 @@ def handle_block_command(raw_text: str, state: dict[str, dict], blocked: dict[st
             gems_txt = " / ".join(info.get("prismatic_gems") or []) or "بدون جم"
             price_val = info.get("price")
             price_txt = f"${float(price_val):.2f}" if price_val is not None else "نامشخص"
-            short_id = item_id[:8]
             lines.append(
-                f"\n<b>{idx}.</b> <code>{html.escape(short_id)}</code>\n"
+                f"\n<b>{idx}.</b> <code>{html.escape(item_id[:8])}</code>\n"
                 f"💎 {html.escape(gems_txt)} — 💵 <b>{price_txt}</b>"
             )
         lines.append("\nبرای آزادسازی: <code>/unblock کد</code>")
@@ -151,10 +122,9 @@ def handle_block_command(raw_text: str, state: dict[str, dict], blocked: dict[st
     gems_txt = " / ".join(entry.get("prismatic_gems") or []) or "بدون جم"
     price_val = entry.get("price")
     price_txt = f"${float(price_val):.2f}" if price_val is not None else "نامشخص"
-    short_id = matched_id[:8]
     return (
         f"🚫 آیتم بلاک شد:\n"
-        f"کد: <code>{html.escape(short_id)}</code>\n"
+        f"کد: <code>{html.escape(matched_id[:8])}</code>\n"
         f"💎 {html.escape(gems_txt)} — 💵 <b>{price_txt}</b>"
     )
 
@@ -182,7 +152,6 @@ def build_grouped_gem_list(state: dict[str, dict], blocked: dict[str, dict]) -> 
     for offer_id, entry in state.items():
         if offer_id in blocked:
             continue
-
         price = entry.get("price")
         if price is None:
             continue
@@ -197,9 +166,7 @@ def build_grouped_gem_list(state: dict[str, dict], blocked: dict[str, dict]) -> 
 
         for g in gems:
             gem_name = str(g or "").strip()
-            if not gem_name:
-                continue
-            if gem_name.lower() in EXCLUDED_GEMS:
+            if not gem_name or gem_name.lower() in EXCLUDED_GEMS:
                 continue
             prices_by_gem[gem_name].append(price_val)
 
@@ -246,20 +213,20 @@ def build_message_chunks(groups: list[tuple[str, list[float]]]) -> list[str]:
 
 
 def send_list_to_chat(chat_id: str, groups: list[tuple[str, list[float]]]) -> None:
-    chunks = build_message_chunks(groups)
-    for text in chunks:
+    for text in build_message_chunks(groups):
         send_message(chat_id, text)
 
 
 def main() -> None:
     if not BOT_TOKEN:
-        print("توکن ربات در متغیرهای محیطی یافت نشد.")
         return
 
-    last_offset = load_offset()
+    offset = read_int(TG_OFFSET_FILE)
+    last_done_upd = read_int(LAST_UPD_FILE)
+
     params: dict = {"timeout": 1, "allowed_updates": ["message"]}
-    if last_offset is not None:
-        params["offset"] = last_offset
+    if offset is not None:
+        params["offset"] = offset
 
     resp = requests.get(
         f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates",
@@ -268,75 +235,48 @@ def main() -> None:
     )
     resp.raise_for_status()
     updates = resp.json().get("result") or []
-
     if not updates:
-        print("آپدیت جدیدی در تلگرام نیست.")
         return
 
-    proc = load_processed()
-    seen_upd_set = set(proc["update_ids"])
-    seen_msg_set = set(proc["message_ids"])
-
-    max_seen_update_id: int | None = None
-    commands_to_run: list[tuple[str, str]] = []
-
-    for upd in updates:
-        if not isinstance(upd, dict):
+    new_updates = []
+    max_id = last_done_upd or 0
+    for u in updates:
+        if not isinstance(u, dict):
             continue
-        upd_id = upd.get("update_id")
-        if isinstance(upd_id, int):
-            if max_seen_update_id is None or upd_id > max_seen_update_id:
-                max_seen_update_id = upd_id
-            if upd_id in seen_upd_set:
+        uid = u.get("update_id")
+        if isinstance(uid, int):
+            if uid > max_id:
+                max_id = uid
+            if last_done_upd is not None and uid <= last_done_upd:
                 continue
+        new_updates.append(u)
 
-        msg = upd.get("message")
-        if isinstance(msg, dict):
-            msg_id = msg.get("message_id")
-            if isinstance(msg_id, int) and msg_id in seen_msg_set:
-                continue
+    if max_id > 0:
+        write_int(TG_OFFSET_FILE, max_id + 1)
+        write_int(LAST_UPD_FILE, max_id)
 
-            raw_txt = str(msg.get("text") or "").strip()
-            low_txt = raw_txt.lower()
-            chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
-            if not chat_id or not raw_txt:
-                continue
-
-            is_cmd = (
-                low_txt in ("/list", "/start", "لیست")
-                or low_txt.startswith("/block")
-                or low_txt.startswith("/unblock")
-            )
-            if is_cmd:
-                commands_to_run.append((chat_id, raw_txt))
-                if isinstance(upd_id, int):
-                    seen_upd_set.add(upd_id)
-                    proc["update_ids"].append(upd_id)
-                if isinstance(msg_id, int):
-                    seen_msg_set.add(msg_id)
-                    proc["message_ids"].append(msg_id)
-
-    if max_seen_update_id is not None:
-        save_offset(max_seen_update_id + 1)
-    save_processed(proc)
-
-    if not commands_to_run:
+    if not new_updates:
         return
 
     state = load_json_dict(STATE_FILE)
     blocked = load_json_dict(BLOCKED_FILE)
 
-    for chat_id, raw_txt in commands_to_run:
+    for upd in new_updates:
+        msg = upd.get("message")
+        if not isinstance(msg, dict):
+            continue
+        raw_txt = str(msg.get("text") or "").strip()
         low_txt = raw_txt.lower()
+        chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
+        if not chat_id or not raw_txt:
+            continue
+
         if low_txt in ("/list", "/start", "لیست"):
-            groups = build_grouped_gem_list(state, blocked)
-            send_list_to_chat(chat_id, groups)
+            send_list_to_chat(chat_id, build_grouped_gem_list(state, blocked))
         elif low_txt.startswith("/block"):
-            reply = handle_block_command(raw_txt, state, blocked)
-            send_message(chat_id, reply)
+            send_message(chat_id, handle_block_command(raw_txt, state, blocked))
         elif low_txt.startswith("/unblock"):
-            reply = handle_unblock_command(raw_txt, blocked)
-            send_message(chat_id, reply)
+            send_message(chat_id, handle_unblock_command(raw_txt, blocked))
 
 
 if __name__ == "__main__":
