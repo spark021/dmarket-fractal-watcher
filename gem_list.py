@@ -26,7 +26,6 @@ MARKET_PAGE_URL = (
     "?title=Fractal%20Horns%20of%20Inner%20Abysm&orderBy=updated&orderDir=desc"
 )
 
-BUTTON_CALLBACK_DATA = "list_special_gems"
 MAX_PER_GEM = 3
 MAX_TG_LEN = 3500
 
@@ -64,32 +63,18 @@ def save_offset(offset: int) -> None:
     TG_OFFSET_FILE.write_text(str(offset), encoding="utf-8")
 
 
-def get_keyboard() -> dict:
-    return {
-        "inline_keyboard": [
-            [
-                {
-                    "text": "📋 لیست قیمت جم‌های خاص (کم به زیاد)",
-                    "callback_data": BUTTON_CALLBACK_DATA,
-                }
-            ]
-        ]
-    }
-
-
-def send_plain(chat_id: str, text: str, with_keyboard: bool = False) -> None:
-    payload: dict = {
-        "chat_id": chat_id,
-        "text": text,
-        "parse_mode": "HTML",
-        "disable_web_page_preview": True,
-    }
-    if with_keyboard:
-        payload["reply_markup"] = get_keyboard()
-
+def send_message(chat_id: str, text: str, silent: bool = False) -> None:
+    if not BOT_TOKEN:
+        return
     r = requests.post(
         f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-        json=payload,
+        json={
+            "chat_id": chat_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "disable_notification": silent,
+        },
         timeout=15,
     )
     if not r.ok:
@@ -97,33 +82,18 @@ def send_plain(chat_id: str, text: str, with_keyboard: bool = False) -> None:
         r.raise_for_status()
 
 
-def send_instant_ack(chat_id: str, cb_id: str | None = None) -> None:
-    if cb_id:
-        try:
-            requests.post(
-                f"https://api.telegram.org/bot{BOT_TOKEN}/answerCallbackQuery",
-                json={
-                    "callback_query_id": cb_id,
-                    "text": "✅ درخواست ثبت شد؛ لیست در حال ارسال است...",
-                    "show_alert": False,
-                },
-                timeout=10,
-            )
-        except Exception:
-            pass
+def send_instant_ack(chat_id: str) -> None:
+    send_message(chat_id, "⏳ درخواست ثبت شد، در حال آماده‌سازی لیست...", silent=True)
 
-    try:
-        requests.post(
-            f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-            json={
-                "chat_id": chat_id,
-                "text": "⏳ درخواست ثبت شد، در حال آماده‌سازی لیست...",
-                "disable_notification": True,
-            },
-            timeout=10,
-        )
-    except Exception:
-        pass
+
+def find_matching_key(target: str, mapping: dict[str, dict]) -> str | None:
+    if target in mapping:
+        return target
+    low = target.lower()
+    for k in mapping:
+        if k.lower() == low or k.lower().startswith(low):
+            return k
+    return None
 
 
 def handle_block_command(raw_text: str, state: dict[str, dict], blocked: dict[str, dict]) -> str:
@@ -138,26 +108,19 @@ def handle_block_command(raw_text: str, state: dict[str, dict], blocked: dict[st
             gems_txt = " / ".join(info.get("prismatic_gems") or []) or "بدون جم"
             price_val = info.get("price")
             price_txt = f"${float(price_val):.2f}" if price_val is not None else "نامشخص"
+            short_id = item_id[:8]
             lines.append(
-                f"\n<b>{idx}.</b> <code>{html.escape(item_id)}</code>\n"
+                f"\n<b>{idx}.</b> <code>{html.escape(short_id)}</code>\n"
                 f"💎 {html.escape(gems_txt)} — 💵 <b>{price_txt}</b>"
             )
-        lines.append("\nبرای آزادسازی: <code>/unblock شناسه</code>")
+        lines.append("\nبرای آزادسازی: <code>/unblock کد</code>")
         return "\n".join(lines)
 
-    matched_id = None
-    if arg in state:
-        matched_id = arg
-    else:
-        for k in state:
-            if k.lower().startswith(arg.lower()):
-                matched_id = k
-                break
-
+    matched_id = find_matching_key(arg, state) or find_matching_key(arg, blocked)
     if not matched_id:
-        return f"❌ آیتمی با شناسه <code>{html.escape(arg)}</code> در لیست فعلی پیدا نشد."
+        return f"❌ آیتمی با کد <code>{html.escape(arg)}</code> در لیست فعلی پیدا نشد."
 
-    entry = state[matched_id]
+    entry = state.get(matched_id) or blocked.get(matched_id) or {}
     blocked[matched_id] = {
         "title": entry.get("title", "Fractal Horns of Inner Abysm"),
         "prismatic_gems": entry.get("prismatic_gems", []),
@@ -168,11 +131,11 @@ def handle_block_command(raw_text: str, state: dict[str, dict], blocked: dict[st
     gems_txt = " / ".join(entry.get("prismatic_gems") or []) or "بدون جم"
     price_val = entry.get("price")
     price_txt = f"${float(price_val):.2f}" if price_val is not None else "نامشخص"
+    short_id = matched_id[:8]
     return (
         f"🚫 آیتم بلاک شد:\n"
-        f"شناسه: <code>{html.escape(matched_id)}</code>\n"
-        f"💎 {html.escape(gems_txt)} — 💵 <b>{price_txt}</b>\n"
-        f"تا زمانی که در DMarket باشد دیگر پیام نمی‌دهد."
+        f"کد: <code>{html.escape(short_id)}</code>\n"
+        f"💎 {html.escape(gems_txt)} — 💵 <b>{price_txt}</b>"
     )
 
 
@@ -181,23 +144,16 @@ def handle_unblock_command(raw_text: str, blocked: dict[str, dict]) -> str:
     arg = parts[1].strip() if len(parts) > 1 else ""
 
     if not arg:
-        return "⚠️ لطفاً شناسه را وارد کنید. مثال:\n<code>/unblock شناسه</code>"
+        return "⚠️ لطفاً کد آیتم را وارد کنید. مثال:\n<code>/unblock کد</code>"
 
-    matched_id = None
-    if arg in blocked:
-        matched_id = arg
-    else:
-        for k in list(blocked.keys()):
-            if k.lower().startswith(arg.lower()):
-                matched_id = k
-                break
-
+    matched_id = find_matching_key(arg, blocked)
     if not matched_id:
-        return f"❌ شناسه <code>{html.escape(arg)}</code> در لیست بلاک‌ها نیست."
+        return f"❌ کد <code>{html.escape(arg)}</code> در لیست بلاک‌ها نیست."
 
-    blocked.pop(matched_id, None)
+    info = blocked.pop(matched_id)
     save_json_dict(BLOCKED_FILE, blocked)
-    return f"✅ آیتم <code>{html.escape(matched_id)}</code> از حالت بلاک خارج شد."
+    gems_txt = " / ".join(info.get("prismatic_gems") or []) or "بدون جم"
+    return f"✅ آیتم <code>{html.escape(matched_id[:8])}</code> ({html.escape(gems_txt)}) آزاد شد."
 
 
 def build_grouped_gem_list(state: dict[str, dict], blocked: dict[str, dict]) -> list[tuple[str, list[float]]]:
@@ -271,8 +227,8 @@ def build_message_chunks(groups: list[tuple[str, list[float]]]) -> list[str]:
 
 def send_list_to_chat(chat_id: str, groups: list[tuple[str, list[float]]]) -> None:
     chunks = build_message_chunks(groups)
-    for i, text in enumerate(chunks):
-        send_plain(chat_id, text, with_keyboard=(i == len(chunks) - 1))
+    for text in chunks:
+        send_message(chat_id, text)
 
 
 def main() -> None:
@@ -310,25 +266,6 @@ def main() -> None:
         if isinstance(upd_id, int) and upd_id >= max_offset:
             max_offset = upd_id + 1
 
-        cb = upd.get("callback_query")
-        if isinstance(cb, dict):
-            cb_id = cb.get("id")
-            cb_data = cb.get("data")
-            chat_id = str((((cb.get("message") or {}).get("chat")) or {}).get("id") or "").strip()
-
-            if cb_data == BUTTON_CALLBACK_DATA and chat_id:
-                send_instant_ack(chat_id, cb_id=cb_id)
-                list_chats.add(chat_id)
-            elif cb_id:
-                try:
-                    requests.post(
-                        f"https://api.telegram.org/bot{BOT_TOKEN}/answerCallbackQuery",
-                        json={"callback_query_id": cb_id, "text": "در حال ارسال..."},
-                        timeout=10,
-                    )
-                except Exception:
-                    pass
-
         msg = upd.get("message")
         if isinstance(msg, dict):
             raw_txt = str(msg.get("text") or "").strip()
@@ -342,10 +279,10 @@ def main() -> None:
                 list_chats.add(chat_id)
             elif low_txt.startswith("/block"):
                 reply = handle_block_command(raw_txt, state, blocked)
-                send_plain(chat_id, reply, with_keyboard=True)
+                send_message(chat_id, reply)
             elif low_txt.startswith("/unblock"):
                 reply = handle_unblock_command(raw_txt, blocked)
-                send_plain(chat_id, reply, with_keyboard=True)
+                send_message(chat_id, reply)
 
     if max_offset > 0:
         save_offset(max_offset)
