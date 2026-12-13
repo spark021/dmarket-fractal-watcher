@@ -127,18 +127,45 @@ def extract_gems(offer: dict) -> list[str]:
     return unique_gems
 
 
+def extract_id(offer: dict) -> str:
+    for k in ("id", "offerId", "itemId", "assetId"):
+        v = offer.get(k)
+        if v is not None and str(v).strip():
+            return str(v).strip()
+
+    extra = offer.get("extra")
+    if isinstance(extra, dict):
+        for k in ("offerId", "itemId", "assetId", "id"):
+            v = extra.get(k)
+            if v is not None and str(v).strip():
+                return str(v).strip()
+
+    return ""
+
+
 def extract_price_usd(offer: dict) -> float | None:
+    raw = None
     price_obj = offer.get("price")
+
     if isinstance(price_obj, dict):
-        raw = price_obj.get("USD") or price_obj.get("amount") or price_obj.get("usd")
-    else:
+        raw = (
+            price_obj.get("USD")
+            or price_obj.get("amount")
+            or price_obj.get("usd")
+            or price_obj.get("value")
+        )
+    elif price_obj is not None:
         raw = price_obj
 
-    if raw is None and isinstance(offer.get("priceUsd"), (int, float, str)):
-        raw = offer.get("priceUsd")
+    if raw is None:
+        for k in ("priceUsd", "price_usd", "amount", "usdPrice"):
+            if offer.get(k) is not None:
+                raw = offer.get(k)
+                break
 
     if raw is None:
         return None
+
     try:
         val = float(raw)
         if val > 10000:
@@ -156,22 +183,29 @@ def parse_offers_payload(data: dict) -> dict[str, dict]:
     print(f"تعداد کل آفرهای دریافت‌شده: {len(offers)} (total: {total})")
 
     current_items: dict[str, dict] = {}
-    for obj in offers:
+    no_id_count = 0
+    no_price_count = 0
+    over_price_count = 0
+
+    for idx, obj in enumerate(offers):
         if not isinstance(obj, dict):
             continue
-        offer_id = str(
-            obj.get("id")
-            or obj.get("offerId")
-            or obj.get("itemId")
-            or obj.get("assetId")
-            or ""
-        ).strip()
+
+        if idx == 0:
+            print(f"نمونه کلیدهای اولین آفر: {list(obj.keys())} | price: {obj.get('price')}")
+
+        offer_id = extract_id(obj)
         if not offer_id:
+            no_id_count += 1
             continue
 
         title = str(obj.get("title") or ITEM_TITLE).strip()
         price = extract_price_usd(obj)
-        if price is None or price > MAX_PRICE:
+        if price is None:
+            no_price_count += 1
+            continue
+        if price > MAX_PRICE:
+            over_price_count += 1
             continue
 
         gems = extract_gems(obj)
@@ -180,6 +214,11 @@ def parse_offers_payload(data: dict) -> dict[str, dict]:
             "prismatic_gems": gems,
             "price": price,
         }
+
+    print(
+        f"نتیجه پارس: پذیرفته‌شده={len(current_items)} | "
+        f"بدون ID={no_id_count} | بدون قیمت={no_price_count} | بالاتر از سقف قیمت={over_price_count}"
+    )
     return current_items
 
 
