@@ -139,6 +139,32 @@ def extract_price_usd(offer: dict) -> float | None:
         return None
 
 
+def parse_offers_payload(data: dict) -> dict[str, dict]:
+    objects = data.get("objects") or data.get("items") or []
+    print(f"تعداد کل آفرهای دریافت‌شده: {len(objects)}")
+
+    current_items: dict[str, dict] = {}
+    for obj in objects:
+        if not isinstance(obj, dict):
+            continue
+        offer_id = str(obj.get("id") or obj.get("itemId") or "").strip()
+        if not offer_id:
+            continue
+
+        title = str(obj.get("title") or ITEM_TITLE).strip()
+        price = extract_price_usd(obj)
+        if price is None or price > MAX_PRICE:
+            continue
+
+        gems = extract_gems(obj)
+        current_items[offer_id] = {
+            "title": title,
+            "prismatic_gems": gems,
+            "price": price,
+        }
+    return current_items
+
+
 def fetch_offers() -> dict[str, dict] | None:
     encoded_title = requests.utils.quote(ITEM_TITLE)
     candidate_paths = [
@@ -155,30 +181,7 @@ def fetch_offers() -> dict[str, dict] | None:
                 print(f"اندپوینت {path_and_query.split('?')[0]} منسوخ شده است (410).")
                 continue
             resp.raise_for_status()
-            data = resp.json()
-            objects = data.get("objects") or data.get("items") or []
-            print(f"تعداد کل آفرهای دریافت‌شده: {len(objects)}")
-
-            current_items: dict[str, dict] = {}
-            for obj in objects:
-                if not isinstance(obj, dict):
-                    continue
-                offer_id = str(obj.get("id") or obj.get("itemId") or "").strip()
-                if not offer_id:
-                    continue
-
-                title = str(obj.get("title") or ITEM_TITLE).strip()
-                price = extract_price_usd(obj)
-                if price is None or price > MAX_PRICE:
-                    continue
-
-                gems = extract_gems(obj)
-                current_items[offer_id] = {
-                    "title": title,
-                    "prismatic_gems": gems,
-                    "price": price,
-                }
-            return current_items
+            return parse_offers_payload(resp.json() or {})
         except requests.HTTPError as err:
             print(f"خطای HTTP در {path_and_query.split('?')[0]}: {err}")
         except Exception as err:
@@ -237,6 +240,7 @@ def main() -> None:
             blocked_items = cleaned_blocked
             save_json_dict(BLOCKED_FILE, blocked_items)
 
+    sent_count = 0
     for item_id, info in current_items.items():
         if item_id in blocked_items:
             continue
@@ -257,7 +261,9 @@ def main() -> None:
         if is_new or price_changed:
             for cid in CHAT_IDS:
                 send_telegram_alert(cid, item_id, info)
+                sent_count += 1
 
+    print(f"تعداد پیام هشدار ارسال‌شده: {sent_count}")
     seen_items.update(current_items)
     save_json_dict(STATE_FILE, seen_items)
 
