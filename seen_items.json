@@ -1,4 +1,9 @@
 {
+  "12a86d51-e278-4da6-84c1-d7d8f27f8256": {
+    "title": "Fractal Horns of Inner Abysm - Horns",
+    "prismatic_gems": [],
+    "price": 0.13
+  },
   "91572787-0aa1-4c03-b7d6-002a20026faa": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -292,13 +297,6 @@
       "Reflection's Shade"
     ],
     "price": 24.7
-  },
-  "e29c35be-5d6a-4bd2-84d7-24c5aa297ad3": {
-    "title": "Exalted Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Diretide Orange"
-    ],
-    "price": 63.16
   },
   "4c99a9ab-e0bf-417f-900d-6619f2e1f62f": {
     "title": "Fractal Horns of Inner Abysm",
