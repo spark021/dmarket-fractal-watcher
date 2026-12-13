@@ -33,10 +33,81 @@ EXCLUDED_GEMS = {
     "explosive burst",
 }
 
+NON_PRISMATIC_EXACT = {
+    "empty socket",
+    "dota 2",
+    "dota2",
+    "arcana",
+    "terrorblade",
+    "exalted",
+    "inscribed",
+    "corrupted",
+    "autographed",
+    "usd",
+    "market",
+    "team empire",
+    "foulfell shard",
+}
+
+NON_PRISMATIC_KEYWORDS = (
+    "autograph",
+    "kills",
+    "gold ",
+    "destroyed",
+    "victories",
+    "first blood",
+    "godlike",
+    "games watched",
+    "roshan",
+    "barracks",
+    "towers",
+    "buildings",
+    "couriers",
+    "wards",
+    "heroes",
+    "assists",
+    "deaths",
+    "multi-hero",
+    "sunder",
+    "metamorphosis",
+    "reflection",
+    "conjure image",
+    "socket",
+    "rune",
+    "kinetic",
+    "ethereal",
+    "spectator",
+)
+
 MARKET_PAGE_URL = (
     "https://dmarket.com/ingame-items/item-list/dota2-skins"
     "?title=Fractal%20Horns%20of%20Inner%20Abysm&orderBy=updated&orderDir=desc"
 )
+
+
+def is_valid_prismatic_gem(name: str) -> bool:
+    s = str(name or "").strip()
+    if not s or len(s) < 2 or len(s) > 45:
+        return False
+    if ":" in s or s.isdigit() or s.startswith("http") or s.startswith("#"):
+        return False
+    low = s.lower()
+    if low == ITEM_TITLE.lower() or low in NON_PRISMATIC_EXACT:
+        return False
+    if any(kw in low for kw in NON_PRISMATIC_KEYWORDS):
+        return False
+    return True
+
+
+def clean_prismatic_list(gems: list) -> list[str]:
+    cleaned: list[str] = []
+    for g in gems or []:
+        s = str(g or "").strip()
+        if s.lower().startswith("prismatic:"):
+            s = s.split(":", 1)[1].strip()
+        if is_valid_prismatic_gem(s) and s not in cleaned:
+            cleaned.append(s)
+    return cleaned
 
 
 def load_json_dict(path: Path) -> dict[str, dict]:
@@ -88,7 +159,7 @@ def sign_dmarket_request(method: str, path_and_query: str, body: str = "") -> di
     return headers
 
 
-def collect_strings_from_obj(obj: object, out: list[str], depth: int = 0) -> None:
+def collect_prismatic_candidates(obj: object, out: list[str], depth: int = 0) -> None:
     if depth > 6 or obj is None:
         return
     if isinstance(obj, str):
@@ -97,37 +168,24 @@ def collect_strings_from_obj(obj: object, out: list[str], depth: int = 0) -> Non
             out.append(s)
     elif isinstance(obj, list):
         for item in obj:
-            collect_strings_from_obj(item, out, depth + 1)
+            collect_prismatic_candidates(item, out, depth + 1)
     elif isinstance(obj, dict):
+        obj_type = str(obj.get("type") or obj.get("category") or obj.get("name") or "").lower()
+        if any(bad in obj_type for bad in ("autograph", "inscribed", "kinetic", "ethereal", "spectator")):
+            return
         for k, v in obj.items():
             kl = str(k).lower()
-            if any(w in kl for w in ("gem", "prismatic", "paint", "effect", "name", "title", "value", "color")):
-                collect_strings_from_obj(v, out, depth + 1)
+            if any(w in kl for w in ("prismatic", "gem", "paint", "effect", "name", "title", "value")):
+                collect_prismatic_candidates(v, out, depth + 1)
 
 
 def extract_gems(offer: dict) -> list[str]:
-    gems: list[str] = []
+    raw_vals: list[str] = []
     for section_key in ("dota2", "extra", "attributes"):
         section = offer.get(section_key)
         if section is not None:
-            raw_vals: list[str] = []
-            collect_strings_from_obj(section, raw_vals)
-            for s in raw_vals:
-                low = s.lower()
-                if (
-                    low != ITEM_TITLE.lower()
-                    and not s.isdigit()
-                    and low not in ("dota 2", "dota2", "arcana", "terrorblade", "exalted", "inscribed", "usd", "market")
-                    and not s.startswith("http")
-                    and not s.startswith("#")
-                ):
-                    gems.append(s)
-
-    unique_gems: list[str] = []
-    for g in gems:
-        if g not in unique_gems:
-            unique_gems.append(g)
-    return unique_gems
+            collect_prismatic_candidates(section, raw_vals)
+    return clean_prismatic_list(raw_vals)
 
 
 def extract_id(offer: dict) -> str:
@@ -139,7 +197,6 @@ def extract_id(offer: dict) -> str:
 
 
 def extract_price_usd(offer: dict) -> float | None:
-    raw = None
     if offer.get("priceCents") is not None:
         try:
             return round(float(offer["priceCents"]) / 100.0, 2)
@@ -154,12 +211,11 @@ def extract_price_usd(offer: dict) -> float | None:
             or price_obj.get("usd")
             or price_obj.get("value")
         )
-    elif price_obj is not None:
+    else:
         raw = price_obj
 
     if raw is None:
         return None
-
     try:
         val = float(raw)
         if val > 10000:
@@ -177,26 +233,17 @@ def parse_offers_payload(data: dict) -> dict[str, dict]:
     print(f"تعداد کل آفرهای دریافت‌شده: {len(offers)} (total: {total})")
 
     current_items: dict[str, dict] = {}
-    no_id_count = 0
-    no_price_count = 0
-    over_price_count = 0
-
     for obj in offers:
         if not isinstance(obj, dict):
             continue
 
         offer_id = extract_id(obj)
         if not offer_id:
-            no_id_count += 1
             continue
 
         title = str(obj.get("title") or obj.get("name") or ITEM_TITLE).strip()
         price = extract_price_usd(obj)
-        if price is None:
-            no_price_count += 1
-            continue
-        if price > MAX_PRICE:
-            over_price_count += 1
+        if price is None or price > MAX_PRICE:
             continue
 
         gems = extract_gems(obj)
@@ -206,10 +253,6 @@ def parse_offers_payload(data: dict) -> dict[str, dict]:
             "price": price,
         }
 
-    print(
-        f"نتیجه پارس: پذیرفته‌شده={len(current_items)} | "
-        f"بدون ID={no_id_count} | بدون قیمت={no_price_count} | بالاتر از سقف قیمت={over_price_count}"
-    )
     return current_items
 
 
@@ -241,7 +284,6 @@ def fetch_offers() -> dict[str, dict] | None:
 
 def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> None:
     if not BOT_TOKEN:
-        print("BOT_TOKEN خالی است؛ پیام ارسال نشد.")
         return
     title = html.escape(str(item_info.get("title") or ITEM_TITLE))
     gems = item_info.get("prismatic_gems") or []
@@ -272,22 +314,21 @@ def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> None:
 
 
 def main() -> None:
-    print(f"تعداد CHAT_IDS: {len(CHAT_IDS)} | BOT_TOKEN موجود است: {bool(BOT_TOKEN)}")
     seen_items = load_json_dict(STATE_FILE)
+    for k, v in seen_items.items():
+        v["prismatic_gems"] = clean_prismatic_list(v.get("prismatic_gems") or [])
+
     blocked_items = load_json_dict(BLOCKED_FILE)
 
     current_items = fetch_offers()
     if current_items is None:
-        print("دریافت لیست جدید از API ناموفق بود؛ اجرای gem_list.py ادامه می‌یابد.")
         return
 
     active_ids = set(current_items.keys())
 
     if blocked_items:
         cleaned_blocked = {k: v for k, v in blocked_items.items() if k in active_ids}
-        removed_count = len(blocked_items) - len(cleaned_blocked)
-        if removed_count > 0:
-            print(f"{removed_count} آیتم بلاک‌شده از DMarket خارج شد و از بلاک آزاد گردید.")
+        if len(cleaned_blocked) != len(blocked_items):
             blocked_items = cleaned_blocked
             save_json_dict(BLOCKED_FILE, blocked_items)
 
@@ -297,6 +338,9 @@ def main() -> None:
             continue
 
         gems = info.get("prismatic_gems") or []
+        if not gems:
+            continue
+
         has_excluded_gem = any(
             str(g).strip().lower() in EXCLUDED_GEMS
             for g in gems
