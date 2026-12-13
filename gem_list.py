@@ -63,7 +63,7 @@ def save_offset(offset: int) -> None:
     TG_OFFSET_FILE.write_text(f"{offset}\n", encoding="utf-8")
 
 
-def send_message(chat_id: str, text: str, silent: bool = False) -> None:
+def send_message(chat_id: str, text: str) -> None:
     if not BOT_TOKEN:
         return
     r = requests.post(
@@ -73,7 +73,6 @@ def send_message(chat_id: str, text: str, silent: bool = False) -> None:
             "text": text,
             "parse_mode": "HTML",
             "disable_web_page_preview": True,
-            "disable_notification": silent,
         },
         timeout=15,
     )
@@ -249,11 +248,8 @@ def main() -> None:
         print("آپدیت جدیدی در تلگرام نیست.")
         return
 
-    state = load_json_dict(STATE_FILE)
-    blocked = load_json_dict(BLOCKED_FILE)
-
     max_seen_update_id: int | None = None
-    list_chats: set[str] = set()
+    commands_to_run: list[tuple[str, str]] = []
 
     for upd in updates:
         if not isinstance(upd, dict):
@@ -271,22 +267,30 @@ def main() -> None:
             if not chat_id or not raw_txt:
                 continue
 
-            if low_txt in ("/list", "/start", "لیست"):
-                list_chats.add(chat_id)
-            elif low_txt.startswith("/block"):
-                reply = handle_block_command(raw_txt, state, blocked)
-                send_message(chat_id, reply)
-            elif low_txt.startswith("/unblock"):
-                reply = handle_unblock_command(raw_txt, blocked)
-                send_message(chat_id, reply)
+            if low_txt in ("/list", "/start", "لیست") or low_txt.startswith("/block") or low_txt.startswith("/unblock"):
+                commands_to_run.append((chat_id, raw_txt))
 
+    # بلافاصله offset را ذخیره می‌کنیم تا در هیچ اجرای بعدی تکرار نشود
     if max_seen_update_id is not None:
         save_offset(max_seen_update_id + 1)
 
-    if list_chats:
-        groups = build_grouped_gem_list(state, blocked)
-        for cid in list_chats:
-            send_list_to_chat(cid, groups)
+    if not commands_to_run:
+        return
+
+    state = load_json_dict(STATE_FILE)
+    blocked = load_json_dict(BLOCKED_FILE)
+
+    for chat_id, raw_txt in commands_to_run:
+        low_txt = raw_txt.lower()
+        if low_txt in ("/list", "/start", "لیست"):
+            groups = build_grouped_gem_list(state, blocked)
+            send_list_to_chat(chat_id, groups)
+        elif low_txt.startswith("/block"):
+            reply = handle_block_command(raw_txt, state, blocked)
+            send_message(chat_id, reply)
+        elif low_txt.startswith("/unblock"):
+            reply = handle_unblock_command(raw_txt, blocked)
+            send_message(chat_id, reply)
 
 
 if __name__ == "__main__":
