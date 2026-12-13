@@ -1,4 +1,11 @@
 {
+  "55cc0034-dae8-4a8e-8f02-e951d38bbfe6": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 24.51
+  },
   "8ac3921e-3ed7-417f-af2c-6fad2dec5071": {
     "title": "Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -26,13 +33,6 @@
       "Brusque Britches Beige"
     ],
     "price": 42.53
-  },
-  "1ba7e195-7216-4141-8b3b-15ddb1fe0fca": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 24.53
   },
   "2d94eb9d-1c93-497e-9977-3b03076cbe03": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
