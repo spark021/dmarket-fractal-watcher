@@ -2364,5 +2364,12 @@
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
     "price": 42.5
+  },
+  "9697329b-e964-4a54-9514-2652eb88b76a": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Miasmatic Grey"
+    ],
+    "price": 50.53
   }
 }
