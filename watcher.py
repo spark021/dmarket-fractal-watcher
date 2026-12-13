@@ -19,6 +19,7 @@ DMARKET_PRIVATE_KEY = os.getenv("DMARKET_PRIVATE_KEY", "").strip()
 DMARKET_API_URL = os.getenv("DMARKET_API_URL", "https://api.dmarket.com").strip().rstrip("/")
 
 ITEM_TITLE = os.getenv("ITEM_TITLE", "Fractal Horns of Inner Abysm").strip()
+GAME_ID = os.getenv("GAME_ID", "9a92").strip()
 MAX_PRICE = float(os.getenv("MAX_PRICE", "300"))
 LIMIT = int(os.getenv("LIMIT", "100"))
 
@@ -107,21 +108,14 @@ def collect_strings_from_obj(obj: object, out: list[str], depth: int = 0) -> Non
 def extract_gems(offer: dict) -> list[str]:
     gems: list[str] = []
 
-    extra = offer.get("extra")
-    if extra is not None:
-        raw_extra: list[str] = []
-        collect_strings_from_obj(extra, raw_extra)
-        for s in raw_extra:
-            if s.lower() != ITEM_TITLE.lower() and not s.isdigit():
-                gems.append(s)
-
-    attrs = offer.get("attributes")
-    if attrs is not None:
-        raw_attrs: list[str] = []
-        collect_strings_from_obj(attrs, raw_attrs)
-        for s in raw_attrs:
-            if s.lower() != ITEM_TITLE.lower() and not s.isdigit():
-                gems.append(s)
+    for section_key in ("extra", "attributes"):
+        section = offer.get(section_key)
+        if section is not None:
+            raw_vals: list[str] = []
+            collect_strings_from_obj(section, raw_vals)
+            for s in raw_vals:
+                if s.lower() != ITEM_TITLE.lower() and not s.isdigit():
+                    gems.append(s)
 
     unique_gems: list[str] = []
     for g in gems:
@@ -176,25 +170,27 @@ def parse_offers_payload(data: dict) -> dict[str, dict]:
 
 def fetch_offers() -> dict[str, dict] | None:
     encoded_title = requests.utils.quote(ITEM_TITLE)
-    candidate_paths = [
-        f"/marketplace-api/v1/items?gameId=a8db&title={encoded_title}&limit={LIMIT}&currency=USD",
-        f"/exchange/v1/market/items?gameId=a8db&title={encoded_title}&limit={LIMIT}&offset=0&currency=USD",
-    ]
+    path_and_query = (
+        f"/exchange/v1/market/items/v2"
+        f"?title={encoded_title}"
+        f"&orderBy=updated&orderDir=desc"
+        f"&isLoggedIn=false"
+        f"&treeFilters=rarity%3Darcana"
+        f"&gameId={GAME_ID}"
+        f"&pageSize={LIMIT}"
+        f"&side=market&currency=USD&platform=browser&pageToken="
+    )
 
-    for path_and_query in candidate_paths:
-        url = f"{DMARKET_API_URL}{path_and_query}"
-        headers = sign_dmarket_request("GET", path_and_query)
-        try:
-            resp = requests.get(url, headers=headers, timeout=20)
-            if resp.status_code == 410:
-                print(f"اندپوینت {path_and_query.split('?')[0]} منسوخ شده است (410).")
-                continue
-            resp.raise_for_status()
-            return parse_offers_payload(resp.json() or {})
-        except requests.HTTPError as err:
-            print(f"خطای HTTP در {path_and_query.split('?')[0]}: {err}")
-        except Exception as err:
-            print(f"خطا در دریافت آفرها: {err}")
+    url = f"{DMARKET_API_URL}{path_and_query}"
+    headers = sign_dmarket_request("GET", path_and_query)
+    try:
+        resp = requests.get(url, headers=headers, timeout=20)
+        resp.raise_for_status()
+        return parse_offers_payload(resp.json() or {})
+    except requests.HTTPError as err:
+        print(f"خطای HTTP در /exchange/v1/market/items/v2: {err}")
+    except Exception as err:
+        print(f"خطا در دریافت آفرها: {err}")
 
     return None
 
