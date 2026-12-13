@@ -2328,5 +2328,12 @@
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
     "price": 42.52
+  },
+  "26236c22-e0be-4363-9382-e5d87d922597": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Placid Blue"
+    ],
+    "price": 120.0
   }
 }
