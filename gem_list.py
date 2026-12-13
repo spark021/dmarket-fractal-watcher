@@ -3,6 +3,7 @@ import html
 import json
 import os
 from pathlib import Path
+import time
 import requests
 
 BOT_TOKEN = (
@@ -14,6 +15,8 @@ STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 BLOCKED_FILE = Path(os.getenv("BLOCKED_FILE", "blocked_items.json"))
 TG_OFFSET_FILE = Path(os.getenv("TG_OFFSET_FILE", "tg_offset.txt"))
 LAST_UPD_FILE = Path("last_update_id.txt")
+
+MAX_CMD_AGE_SEC = 120
 
 EXCLUDED_GEMS = {
     "reflection's shade",
@@ -238,17 +241,28 @@ def main() -> None:
     if not updates:
         return
 
+    now_ts = int(time.time())
     new_updates = []
     max_id = last_done_upd or 0
+
     for u in updates:
         if not isinstance(u, dict):
             continue
         uid = u.get("update_id")
-        if isinstance(uid, int):
-            if uid > max_id:
-                max_id = uid
-            if last_done_upd is not None and uid <= last_done_upd:
-                continue
+        if isinstance(uid, int) and uid > max_id:
+            max_id = uid
+
+        msg = u.get("message")
+        if not isinstance(msg, dict):
+            continue
+
+        msg_date = msg.get("date")
+        if isinstance(msg_date, int) and (now_ts - msg_date) > MAX_CMD_AGE_SEC:
+            continue
+
+        if isinstance(uid, int) and last_done_upd is not None and uid <= last_done_upd:
+            continue
+
         new_updates.append(u)
 
     if max_id > 0:
