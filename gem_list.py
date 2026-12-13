@@ -60,7 +60,7 @@ def load_offset() -> int | None:
 
 
 def save_offset(offset: int) -> None:
-    TG_OFFSET_FILE.write_text(str(offset), encoding="utf-8")
+    TG_OFFSET_FILE.write_text(f"{offset}\n", encoding="utf-8")
 
 
 def send_message(chat_id: str, text: str, silent: bool = False) -> None:
@@ -80,10 +80,6 @@ def send_message(chat_id: str, text: str, silent: bool = False) -> None:
     if not r.ok:
         print(f"Telegram API error ({r.status_code}): {r.text}")
         r.raise_for_status()
-
-
-def send_instant_ack(chat_id: str) -> None:
-    send_message(chat_id, "⏳ درخواست ثبت شد، در حال آماده‌سازی لیست...", silent=True)
 
 
 def find_matching_key(target: str, mapping: dict[str, dict]) -> str | None:
@@ -236,8 +232,8 @@ def main() -> None:
         print("توکن ربات در متغیرهای محیطی یافت نشد.")
         return
 
-    params: dict = {"timeout": 1}
     last_offset = load_offset()
+    params: dict = {"timeout": 1, "allowed_updates": ["message"]}
     if last_offset is not None:
         params["offset"] = last_offset
 
@@ -256,26 +252,26 @@ def main() -> None:
     state = load_json_dict(STATE_FILE)
     blocked = load_json_dict(BLOCKED_FILE)
 
-    max_offset = last_offset or 0
+    max_seen_update_id: int | None = None
     list_chats: set[str] = set()
 
     for upd in updates:
         if not isinstance(upd, dict):
             continue
         upd_id = upd.get("update_id")
-        if isinstance(upd_id, int) and upd_id >= max_offset:
-            max_offset = upd_id + 1
+        if isinstance(upd_id, int):
+            if max_seen_update_id is None or upd_id > max_seen_update_id:
+                max_seen_update_id = upd_id
 
         msg = upd.get("message")
         if isinstance(msg, dict):
             raw_txt = str(msg.get("text") or "").strip()
             low_txt = raw_txt.lower()
             chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
-            if not chat_id:
+            if not chat_id or not raw_txt:
                 continue
 
             if low_txt in ("/list", "/start", "لیست"):
-                send_instant_ack(chat_id)
                 list_chats.add(chat_id)
             elif low_txt.startswith("/block"):
                 reply = handle_block_command(raw_txt, state, blocked)
@@ -284,8 +280,8 @@ def main() -> None:
                 reply = handle_unblock_command(raw_txt, blocked)
                 send_message(chat_id, reply)
 
-    if max_offset > 0:
-        save_offset(max_offset)
+    if max_seen_update_id is not None:
+        save_offset(max_seen_update_id + 1)
 
     if list_chats:
         groups = build_grouped_gem_list(state, blocked)
