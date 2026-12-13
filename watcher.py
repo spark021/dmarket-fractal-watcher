@@ -190,7 +190,7 @@ def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> None:
         f"🔔 <b>{title}</b>\n"
         f"💎 جم: <b>{gem_text}</b>\n"
         f"💵 قیمت: <b>${price:.2f}</b>\n"
-        f"🆔 بلاک: <code>/block {short_id}</code>\n"
+        f"🚫 بلاک: <code>/block {short_id}</code>\n"
         f'🔗 <a href="{html.escape(MARKET_PAGE_URL)}">مشاهده در DMarket</a>'
     )
 
