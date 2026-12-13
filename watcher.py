@@ -139,42 +139,52 @@ def extract_price_usd(offer: dict) -> float | None:
         return None
 
 
-def fetch_offers() -> dict[str, dict]:
-    path_and_query = (
-        f"/exchange/v1/market/items?gameId=a8db&title={requests.utils.quote(ITEM_TITLE)}"
-        f"&limit={LIMIT}&offset=0&currency=USD"
-    )
-    url = f"{DMARKET_API_URL}{path_and_query}"
-    headers = sign_dmarket_request("GET", path_and_query)
+def fetch_offers() -> dict[str, dict] | None:
+    encoded_title = requests.utils.quote(ITEM_TITLE)
+    candidate_paths = [
+        f"/marketplace-api/v1/items?gameId=a8db&title={encoded_title}&limit={LIMIT}&currency=USD",
+        f"/exchange/v1/market/items?gameId=a8db&title={encoded_title}&limit={LIMIT}&offset=0&currency=USD",
+    ]
 
-    resp = requests.get(url, headers=headers, timeout=20)
-    resp.raise_for_status()
-    data = resp.json()
+    for path_and_query in candidate_paths:
+        url = f"{DMARKET_API_URL}{path_and_query}"
+        headers = sign_dmarket_request("GET", path_and_query)
+        try:
+            resp = requests.get(url, headers=headers, timeout=20)
+            if resp.status_code == 410:
+                print(f"اندپوینت {path_and_query.split('?')[0]} منسوخ شده است (410).")
+                continue
+            resp.raise_for_status()
+            data = resp.json()
+            objects = data.get("objects") or data.get("items") or []
+            print(f"تعداد کل آفرهای دریافت‌شده: {len(objects)}")
 
-    objects = data.get("objects") or []
-    print(f"تعداد کل آفرهای دریافت‌شده: {len(objects)}")
+            current_items: dict[str, dict] = {}
+            for obj in objects:
+                if not isinstance(obj, dict):
+                    continue
+                offer_id = str(obj.get("id") or obj.get("itemId") or "").strip()
+                if not offer_id:
+                    continue
 
-    current_items: dict[str, dict] = {}
-    for obj in objects:
-        if not isinstance(obj, dict):
-            continue
-        offer_id = str(obj.get("id") or obj.get("itemId") or "").strip()
-        if not offer_id:
-            continue
+                title = str(obj.get("title") or ITEM_TITLE).strip()
+                price = extract_price_usd(obj)
+                if price is None or price > MAX_PRICE:
+                    continue
 
-        title = str(obj.get("title") or ITEM_TITLE).strip()
-        price = extract_price_usd(obj)
-        if price is None or price > MAX_PRICE:
-            continue
+                gems = extract_gems(obj)
+                current_items[offer_id] = {
+                    "title": title,
+                    "prismatic_gems": gems,
+                    "price": price,
+                }
+            return current_items
+        except requests.HTTPError as err:
+            print(f"خطای HTTP در {path_and_query.split('?')[0]}: {err}")
+        except Exception as err:
+            print(f"خطا در دریافت آفرها: {err}")
 
-        gems = extract_gems(obj)
-        current_items[offer_id] = {
-            "title": title,
-            "prismatic_gems": gems,
-            "price": price,
-        }
-
-    return current_items
+    return None
 
 
 def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> None:
@@ -213,9 +223,12 @@ def main() -> None:
     blocked_items = load_json_dict(BLOCKED_FILE)
 
     current_items = fetch_offers()
+    if current_items is None:
+        print("دریافت لیست جدید از API ناموفق بود؛ اجرای gem_list.py ادامه می‌یابد.")
+        return
+
     active_ids = set(current_items.keys())
 
-    # آزادسازی خودکار آیتم‌هایی که دیگر در لیست آگهی‌های DMarket نیستند
     if blocked_items:
         cleaned_blocked = {k: v for k, v in blocked_items.items() if k in active_ids}
         removed_count = len(blocked_items) - len(cleaned_blocked)
@@ -224,7 +237,6 @@ def main() -> None:
             blocked_items = cleaned_blocked
             save_json_dict(BLOCKED_FILE, blocked_items)
 
-    # بررسی آیتم‌های جدید یا تغییر قیمت‌یافته (با نادیده گرفتن آیتم‌های بلاک‌شده)
     for item_id, info in current_items.items():
         if item_id in blocked_items:
             continue
