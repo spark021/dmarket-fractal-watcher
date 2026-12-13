@@ -13,6 +13,7 @@ BOT_TOKEN = (
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 BLOCKED_FILE = Path(os.getenv("BLOCKED_FILE", "blocked_items.json"))
 TG_OFFSET_FILE = Path(os.getenv("TG_OFFSET_FILE", "tg_offset.txt"))
+PROCESSED_FILE = Path(os.getenv("PROCESSED_FILE", "processed_updates.json"))
 
 EXCLUDED_GEMS = {
     "reflection's shade",
@@ -45,6 +46,30 @@ def load_json_dict(path: Path) -> dict[str, dict]:
 def save_json_dict(path: Path, data: dict[str, dict]) -> None:
     path.write_text(
         json.dumps(data, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+
+def load_processed() -> dict:
+    if not PROCESSED_FILE.exists():
+        return {"update_ids": [], "message_ids": []}
+    try:
+        data = json.loads(PROCESSED_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {
+                "update_ids": [int(x) for x in (data.get("update_ids") or []) if str(x).isdigit()],
+                "message_ids": [int(x) for x in (data.get("message_ids") or []) if str(x).isdigit()],
+            }
+    except Exception:
+        pass
+    return {"update_ids": [], "message_ids": []}
+
+
+def save_processed(proc: dict) -> None:
+    proc["update_ids"] = proc.get("update_ids", [])[-500:]
+    proc["message_ids"] = proc.get("message_ids", [])[-500:]
+    PROCESSED_FILE.write_text(
+        json.dumps(proc, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
 
@@ -248,6 +273,10 @@ def main() -> None:
         print("آپدیت جدیدی در تلگرام نیست.")
         return
 
+    proc = load_processed()
+    seen_upd_set = set(proc["update_ids"])
+    seen_msg_set = set(proc["message_ids"])
+
     max_seen_update_id: int | None = None
     commands_to_run: list[tuple[str, str]] = []
 
@@ -258,21 +287,38 @@ def main() -> None:
         if isinstance(upd_id, int):
             if max_seen_update_id is None or upd_id > max_seen_update_id:
                 max_seen_update_id = upd_id
+            if upd_id in seen_upd_set:
+                continue
 
         msg = upd.get("message")
         if isinstance(msg, dict):
+            msg_id = msg.get("message_id")
+            if isinstance(msg_id, int) and msg_id in seen_msg_set:
+                continue
+
             raw_txt = str(msg.get("text") or "").strip()
             low_txt = raw_txt.lower()
             chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
             if not chat_id or not raw_txt:
                 continue
 
-            if low_txt in ("/list", "/start", "لیست") or low_txt.startswith("/block") or low_txt.startswith("/unblock"):
+            is_cmd = (
+                low_txt in ("/list", "/start", "لیست")
+                or low_txt.startswith("/block")
+                or low_txt.startswith("/unblock")
+            )
+            if is_cmd:
                 commands_to_run.append((chat_id, raw_txt))
+                if isinstance(upd_id, int):
+                    seen_upd_set.add(upd_id)
+                    proc["update_ids"].append(upd_id)
+                if isinstance(msg_id, int):
+                    seen_msg_set.add(msg_id)
+                    proc["message_ids"].append(msg_id)
 
-    # بلافاصله offset را ذخیره می‌کنیم تا در هیچ اجرای بعدی تکرار نشود
     if max_seen_update_id is not None:
         save_offset(max_seen_update_id + 1)
+    save_processed(proc)
 
     if not commands_to_run:
         return
