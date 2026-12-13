@@ -1,4 +1,11 @@
 {
+  "9cca64ad-3db2-4e0d-b56c-77a2ec65675f": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 25.94
+  },
   "48427e67-e7b3-4e2f-a429-2d82611e8e38": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -68,13 +75,6 @@
       "Reflection's Shade"
     ],
     "price": 25.94
-  },
-  "cf045421-6ce3-4805-816c-63f774dfb1d9": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 25.95
   },
   "63372e17-83e6-40d7-94cf-afb4e8de93c3": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
