@@ -1,4 +1,74 @@
 {
+  "3aee1752-d76a-43bd-abe9-d874c7f61fda": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 25.4
+  },
+  "86725ebd-cdc3-4ea5-9077-86473f6e6bc8": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 25.4
+  },
+  "9eac9072-dd5e-4086-8f9b-9c34b0fa4080": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 25.4
+  },
+  "a6e31f1b-d7d5-4059-9aaf-1677f24acfde": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 25.4
+  },
+  "d67e0aeb-99f9-4ef6-abf1-5e780ff18753": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 25.4
+  },
+  "f7f57f75-46f5-4073-939a-8f77b6c96d4c": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 25.4
+  },
+  "66c3a475-27ff-4bca-bff0-03f226c8e067": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Reflection's Shade"
+    ],
+    "price": 25.4
+  },
+  "744c0bae-b3fe-45e5-a591-a54bd81029be": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Miasmatic Grey"
+    ],
+    "price": 76.66
+  },
+  "689a6afa-6c5c-4346-8316-9c9cd97d21e5": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Ships in the Night"
+    ],
+    "price": 69.43
+  },
+  "ef57a0f8-35c8-4aa7-a10c-8fde0b865042": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Rubiline"
+    ],
+    "price": 180.0
+  },
   "2b0897ae-4616-48a8-9cba-8edbcfa3f241": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -14,55 +84,6 @@
     "price": 42.77
   },
   "67a4ff7b-cc34-41b5-8a41-e87f2a693eb0": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 25.41
-  },
-  "9d0ca29f-4823-433f-a4ec-bbcf447852ec": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 25.41
-  },
-  "16d5f6d6-34ce-4f39-a5b5-6f14ab9ee9b4": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 25.41
-  },
-  "7b8dd6ed-5943-4ad2-9770-6fde8513c4cc": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 25.41
-  },
-  "608f218b-26e0-45c8-bd64-5df8573af896": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 25.41
-  },
-  "7a274151-dd6f-494e-9460-d69b7f38204a": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 25.41
-  },
-  "5544b072-6df7-4154-8a1a-e57a7da87800": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Reflection's Shade"
-    ],
-    "price": 25.41
-  },
-  "6d585c36-6603-47cd-b46c-9a4cc73b547d": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [
       "Reflection's Shade"
@@ -1081,27 +1102,6 @@
       "Rubiline"
     ],
     "price": 189.47
-  },
-  "1f15cef6-526d-44bc-817d-4b8d8ea97943": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Miasmatic Grey"
-    ],
-    "price": 87.66
-  },
-  "482a3110-1545-4e6a-8a54-6147b7af3363": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Rubiline"
-    ],
-    "price": 190.0
-  },
-  "cab0f00d-d1cc-4c48-b675-3f059970cada": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Ships in the Night"
-    ],
-    "price": 79.43
   },
   "5b14217c-6e7e-48da-bc22-d6ca845be396": {
     "title": "Fractal Horns of Inner Abysm",
