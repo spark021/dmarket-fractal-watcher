@@ -1,4 +1,28 @@
 {
+  "75c31fc5-7e46-497e-88ce-0f300c08ce8d": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Diretide Orange"
+    ],
+    "price": 57.6
+  },
+  "e0eb4d89-c799-45c1-947c-8e8a6c03e36a": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Red"
+    ],
+    "price": 66.7
+  },
+  "963f712e-cec1-461d-85e3-198b0f83a90d": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 24.93
+  },
+  "f37b6312-f8b8-4dc2-9042-0d3ff15b6101": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 24.93
+  },
   "a30f6851-732e-4673-baf1-128b18d5d775": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -46,16 +70,6 @@
     "prismatic_gems": [],
     "price": 24.93
   },
-  "2211c13b-5164-4513-844f-ab0a4f43e25c": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [],
-    "price": 24.94
-  },
-  "ef4aa8df-cb29-4bc1-8a6a-0e490c39736c": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [],
-    "price": 24.94
-  },
   "df19a452-1df4-4861-bacd-2bbdbcb597d5": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -74,20 +88,6 @@
     "title": "Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
     "price": 24.05
-  },
-  "0e3a8695-aa85-4986-9603-26db37b4544b": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Red"
-    ],
-    "price": 66.9
-  },
-  "598f1cf2-afe6-49e6-aa6e-4ba630de1371": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Diretide Orange"
-    ],
-    "price": 57.9
   },
   "14f2c296-8a75-447b-8aef-672181d9efdc": {
     "title": "Autographed Fractal Horns of Inner Abysm",
