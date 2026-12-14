@@ -1,4 +1,11 @@
 {
+  "6f95bbaf-553b-4400-b75a-806910bdae05": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Dungeon Doom"
+    ],
+    "price": 49.0
+  },
   "64f79930-83e9-4af5-8781-3a280a7b4d4f": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -729,13 +736,6 @@
       "Plague Grey"
     ],
     "price": 99.0
-  },
-  "fbbca85a-a0c5-45b6-84f0-05016acd72f6": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Dungeon Doom"
-    ],
-    "price": 58.0
   },
   "79eae97a-71c4-4092-885e-46be8bf72ef4": {
     "title": "Fractal Horns of Inner Abysm",

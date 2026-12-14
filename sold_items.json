@@ -25,5 +25,14 @@
     "price": 66.7,
     "sold_at": "2026-12-14T16:36:30.252816+00:00",
     "sold_ts": 1797266190
+  },
+  "fbbca85a-a0c5-45b6-84f0-05016acd72f6": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Dungeon Doom"
+    ],
+    "price": 58.0,
+    "sold_at": "2026-12-14T18:30:45.525304+00:00",
+    "sold_ts": 1797273045
   }
 }
