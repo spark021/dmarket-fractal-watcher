@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import datetime, timezone
 import html
 import json
 import os
@@ -13,10 +14,11 @@ BOT_TOKEN = (
 )
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 BLOCKED_FILE = Path(os.getenv("BLOCKED_FILE", "blocked_items.json"))
+SOLD_FILE = Path(os.getenv("SOLD_FILE", "sold_items.json"))
 TG_OFFSET_FILE = Path(os.getenv("TG_OFFSET_FILE", "tg_offset.txt"))
 LAST_UPD_FILE = Path("last_update_id.txt")
 
-MAX_CMD_AGE_SEC = 120
+MAX_CMD_AGE_SEC = 900
 
 EXCLUDED_GEMS = {
     "reflection's shade",
@@ -169,17 +171,17 @@ def handle_block_command(raw_text: str, state: dict[str, dict], blocked: dict[st
     if not arg or arg.lower() == "list":
         if not blocked:
             return "📭 در حال حاضر هیچ آیتمی بلاک نشده است."
-        lines = [f"🚫 <b>لیست آیتم‌های بلاک‌شده ({len(blocked)} مورد):</b>", "──────────────"]
+        lines = [f"🚫 <b>آیتم‌های بلاک‌شده ({len(blocked)} مورد)</b>\n━━━━━━━━━━━━━━"]
         for idx, (item_id, info) in enumerate(blocked.items(), start=1):
             gems = clean_prismatic_list(info.get("prismatic_gems") or [])
             gems_txt = " / ".join(gems) or "بدون جم"
             price_val = info.get("price")
             price_txt = f"${float(price_val):.2f}" if price_val is not None else "نامشخص"
             lines.append(
-                f"\n<b>{idx}.</b> <code>{html.escape(item_id[:8])}</code>\n"
-                f"💎 {html.escape(gems_txt)} — 💵 <b>{price_txt}</b>"
+                f"<b>{idx}.</b> <code>{html.escape(item_id[:8])}</code> — "
+                f"💎 <b>{html.escape(gems_txt)}</b> — 💵 <b>{price_txt}</b>"
             )
-        lines.append("\nبرای آزادسازی: <code>/unblock کد</code>")
+        lines.append("\n🔓 آزادسازی: <code>/unblock کد</code>")
         return "\n".join(lines)
 
     matched_id = find_matching_key(arg, state) or find_matching_key(arg, blocked)
@@ -199,9 +201,11 @@ def handle_block_command(raw_text: str, state: dict[str, dict], blocked: dict[st
     price_val = entry.get("price")
     price_txt = f"${float(price_val):.2f}" if price_val is not None else "نامشخص"
     return (
-        f"🚫 آیتم بلاک شد:\n"
-        f"کد: <code>{html.escape(matched_id[:8])}</code>\n"
-        f"💎 {html.escape(gems_txt)} — 💵 <b>{price_txt}</b>"
+        f"🚫 <b>آیتم بلاک شد</b>\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"🔑 کد: <code>{html.escape(matched_id[:8])}</code>\n"
+        f"💎 جم: <b>{html.escape(gems_txt)}</b>\n"
+        f"💵 قیمت: <b>{price_txt}</b>"
     )
 
 
@@ -210,7 +214,7 @@ def handle_unblock_command(raw_text: str, blocked: dict[str, dict]) -> str:
     arg = parts[1].strip() if len(parts) > 1 else ""
 
     if not arg:
-        return "⚠️ لطفاً کد آیتم را وارد کنید. مثال:\n<code>/unblock کد</code>"
+        return "⚠️ لطفاً کد آیتم را وارد کنید:\n<code>/unblock کد</code>"
 
     matched_id = find_matching_key(arg, blocked)
     if not matched_id:
@@ -220,7 +224,81 @@ def handle_unblock_command(raw_text: str, blocked: dict[str, dict]) -> str:
     save_json_dict(BLOCKED_FILE, blocked)
     gems = clean_prismatic_list(info.get("prismatic_gems") or [])
     gems_txt = " / ".join(gems) or "بدون جم"
-    return f"✅ آیتم <code>{html.escape(matched_id[:8])}</code> ({html.escape(gems_txt)}) آزاد شد."
+    return f"✅ آیتم <code>{html.escape(matched_id[:8])}</code> (💎 <b>{html.escape(gems_txt)}</b>) آزاد شد."
+
+
+def format_day_label(days_ago: int) -> str:
+    if days_ago <= 0:
+        return "امروز"
+    if days_ago == 1:
+        return "۱ روز پیش"
+    return f"{days_ago} روز پیش"
+
+
+def build_sold_chunks(sold: dict[str, dict]) -> list[str]:
+    now_dt = datetime.now(timezone.utc)
+    now_ts = int(now_dt.timestamp())
+    seven_days_ago = now_ts - (7 * 86400)
+
+    by_day: dict[int, list[tuple[int, str, str, float]]] = defaultdict(list)
+
+    for _item_id, info in sold.items():
+        if not isinstance(info, dict):
+            continue
+        ts = info.get("sold_ts")
+        if not isinstance(ts, (int, float)):
+            iso_str = str(info.get("sold_at") or "")
+            try:
+                ts = int(datetime.fromisoformat(iso_str).timestamp())
+            except Exception:
+                continue
+        ts_int = int(ts)
+        if ts_int < seven_days_ago:
+            continue
+
+        gems = clean_prismatic_list(info.get("prismatic_gems") or [])
+        if not gems or any(g.lower() in EXCLUDED_GEMS for g in gems):
+            continue
+
+        price_raw = info.get("price")
+        if price_raw is None:
+            continue
+        try:
+            price_val = round(float(price_raw), 2)
+        except (ValueError, TypeError):
+            continue
+
+        title = str(info.get("title") or "Fractal Horns of Inner Abysm").strip()
+        gems_txt = " / ".join(gems)
+        days_ago = max(0, int((now_ts - ts_int) // 86400))
+        by_day[days_ago].append((ts_int, title, gems_txt, price_val))
+
+    if not by_day:
+        return ["📭 در ۷ روز گذشته هیچ آیتم Prismatic Gem فروخته‌شده‌ای ثبت نشده است."]
+
+    header = "📉 <b>فروش‌رفته‌های ۷ روز گذشته</b>\n━━━━━━━━━━━━━━"
+    chunks: list[str] = []
+    current = header
+    part_num = 1
+
+    for days_ago in sorted(by_day.keys()):
+        day_label = format_day_label(days_ago)
+        entries = sorted(by_day[days_ago], key=lambda x: x[0], reverse=True)
+        lines_txt = "\n".join(
+            f"  • 💎 <b>{html.escape(gems_txt)}</b> — 💵 <b>${price_val:.2f}</b>"
+            for _ts, _title, gems_txt, price_val in entries
+        )
+        block = f"\n🗓 <b>{html.escape(day_label)}:</b>\n{lines_txt}"
+
+        if len(current) + len(block) > MAX_TG_LEN:
+            chunks.append(current)
+            part_num += 1
+            current = f"📉 <b>ادامه فروش‌رفته‌ها (بخش {part_num})</b>\n━━━━━━━━━━━━━━{block}"
+        else:
+            current += block
+
+    chunks.append(current)
+    return chunks
 
 
 def build_grouped_gem_list(state: dict[str, dict], blocked: dict[str, dict]) -> list[tuple[str, list[float]]]:
@@ -261,9 +339,9 @@ def build_message_chunks(groups: list[tuple[str, list[float]]]) -> list[str]:
     if not groups:
         return ["📭 هیچ جم مجازی در seen_items.json پیدا نشد."]
 
-    header = f"💎 <b>لیست Prismatic Gemها (حداکثر {MAX_PER_GEM} قیمت ارزان‌تر)</b>\n──────────────"
+    header = f"💎 <b>لیست Prismatic Gemها (حداکثر {MAX_PER_GEM} ارزان‌ترین)</b>\n━━━━━━━━━━━━━━"
     footer = (
-        "\n──────────────\n"
+        "\n━━━━━━━━━━━━━━\n"
         f'🔗 <a href="{html.escape(MARKET_PAGE_URL)}">مشاهده در DMarket</a>'
     )
 
@@ -273,13 +351,13 @@ def build_message_chunks(groups: list[tuple[str, list[float]]]) -> list[str]:
 
     for gem_name, prices in groups:
         safe_gem = html.escape(gem_name)
-        price_lines = "\n".join(f"  • <b>${p:.2f}</b>" for p in prices)
-        block = f"\n💎 <b>{safe_gem}</b>\n{price_lines}"
+        prices_inline = "  •  ".join(f"<b>${p:.2f}</b>" for p in prices)
+        block = f"\n💎 <b>{safe_gem}</b>\n  {prices_inline}"
 
         if len(current) + len(block) + len(footer) > MAX_TG_LEN:
             chunks.append(current)
             part_num += 1
-            current = f"💎 <b>ادامه لیست (بخش {part_num})</b>\n──────────────{block}"
+            current = f"💎 <b>ادامه لیست (بخش {part_num})</b>\n━━━━━━━━━━━━━━{block}"
         else:
             current += block
 
@@ -290,6 +368,11 @@ def build_message_chunks(groups: list[tuple[str, list[float]]]) -> list[str]:
 
 def send_list_to_chat(chat_id: str, groups: list[tuple[str, list[float]]]) -> None:
     for text in build_message_chunks(groups):
+        send_message(chat_id, text)
+
+
+def send_sold_to_chat(chat_id: str, sold: dict[str, dict]) -> None:
+    for text in build_sold_chunks(sold):
         send_message(chat_id, text)
 
 
@@ -347,6 +430,7 @@ def main() -> None:
 
     state = load_json_dict(STATE_FILE)
     blocked = load_json_dict(BLOCKED_FILE)
+    sold = load_json_dict(SOLD_FILE)
 
     for upd in new_updates:
         msg = upd.get("message")
@@ -360,6 +444,8 @@ def main() -> None:
 
         if low_txt in ("/list", "/start", "لیست"):
             send_list_to_chat(chat_id, build_grouped_gem_list(state, blocked))
+        elif low_txt in ("/sold", "فروش رفته", "فروش‌رفته"):
+            send_sold_to_chat(chat_id, sold)
         elif low_txt.startswith("/block"):
             send_message(chat_id, handle_block_command(raw_txt, state, blocked))
         elif low_txt.startswith("/unblock"):
