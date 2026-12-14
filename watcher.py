@@ -85,6 +85,8 @@ MARKET_PAGE_URL = (
     "?title=Fractal%20Horns%20of%20Inner%20Abysm&orderBy=updated&orderDir=desc"
 )
 
+HTTP = requests.Session()
+
 
 def is_valid_prismatic_gem(name: str) -> bool:
     s = str(name or "").strip()
@@ -271,7 +273,7 @@ def fetch_offers() -> dict[str, dict] | None:
         url = f"{DMARKET_API_URL}{path_and_query}"
         headers = sign_dmarket_request("GET", path_and_query)
         try:
-            resp = requests.get(url, headers=headers, timeout=20)
+            resp = HTTP.get(url, headers=headers, timeout=20)
             resp.raise_for_status()
             data = resp.json() or {}
         except requests.HTTPError as err:
@@ -306,9 +308,9 @@ def fetch_offers() -> dict[str, dict] | None:
     return all_items
 
 
-def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> None:
+def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> bool:
     if not BOT_TOKEN:
-        return
+        return False
     title = html.escape(str(item_info.get("title") or ITEM_TITLE))
     gems = item_info.get("prismatic_gems") or []
     gem_text = html.escape(" / ".join(gems)) if gems else "نامشخص"
@@ -323,18 +325,28 @@ def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> None:
         f'🔗 <a href="{html.escape(MARKET_PAGE_URL)}">مشاهده در DMarket</a>'
     )
 
-    r = requests.post(
-        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-        json={
-            "chat_id": chat_id,
-            "text": text,
-            "parse_mode": "HTML",
-            "disable_web_page_preview": True,
-        },
-        timeout=15,
-    )
-    if not r.ok:
-        print(f"خطا در ارسال پیام تلگرام ({r.status_code}): {r.text}")
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    tg_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+
+    for attempt in range(1, 4):
+        try:
+            r = HTTP.post(tg_url, json=payload, timeout=20)
+            if r.ok:
+                time.sleep(0.25)
+                return True
+            print(f"خطا در ارسال پیام تلگرام ({r.status_code}): {r.text}")
+            if r.status_code < 500:
+                return False
+        except requests.RequestException as err:
+            print(f"خطای شبکه در ارسال پیام تلگرام (تلاش {attempt}/3): {err}")
+        time.sleep(1.5 * attempt)
+
+    return False
 
 
 def main() -> None:
@@ -379,8 +391,8 @@ def main() -> None:
 
         if is_new or price_changed:
             for cid in CHAT_IDS:
-                send_telegram_alert(cid, item_id, info)
-                sent_count += 1
+                if send_telegram_alert(cid, item_id, info):
+                    sent_count += 1
 
     print(f"تعداد آیتم‌های فعال: {len(current_items)} | تعداد پیام هشدار ارسال‌شده: {sent_count}")
     save_json_dict(STATE_FILE, current_items)
