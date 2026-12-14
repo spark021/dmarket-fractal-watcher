@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import html
@@ -26,6 +27,7 @@ MAX_PAGES = int(os.getenv("MAX_PAGES", "5"))
 
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 BLOCKED_FILE = Path(os.getenv("BLOCKED_FILE", "blocked_items.json"))
+SOLD_FILE = Path(os.getenv("SOLD_FILE", "sold_items.json"))
 
 EXCLUDED_GEMS = {
     "reflection's shade",
@@ -349,18 +351,71 @@ def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> bool:
     return False
 
 
+def update_sold_items(
+    seen_items: dict[str, dict],
+    active_ids: set[str],
+    sold_items: dict[str, dict],
+) -> None:
+    now_dt = datetime.now(timezone.utc)
+    now_ts = int(now_dt.timestamp())
+    now_iso = now_dt.isoformat()
+    seven_days_ago = now_ts - (7 * 86400)
+
+    removed_count = 0
+    for item_id, prev_info in seen_items.items():
+        if item_id in active_ids:
+            continue
+        gems = clean_prismatic_list(prev_info.get("prismatic_gems") or [])
+        if not gems:
+            continue
+        if any(g.lower() in EXCLUDED_GEMS for g in gems):
+            continue
+
+        sold_items[item_id] = {
+            "title": str(prev_info.get("title") or ITEM_TITLE),
+            "prismatic_gems": gems,
+            "price": prev_info.get("price"),
+            "sold_at": now_iso,
+            "sold_ts": now_ts,
+        }
+        removed_count += 1
+
+    relisted_ids = [k for k in sold_items if k in active_ids]
+    for k in relisted_ids:
+        sold_items.pop(k, None)
+
+    pruned_sold: dict[str, dict] = {}
+    for k, info in sold_items.items():
+        if not isinstance(info, dict):
+            continue
+        ts = info.get("sold_ts")
+        if not isinstance(ts, (int, float)):
+            iso_str = str(info.get("sold_at") or "")
+            try:
+                ts = int(datetime.fromisoformat(iso_str).timestamp())
+            except Exception:
+                ts = now_ts
+            info["sold_ts"] = ts
+        if ts >= seven_days_ago:
+            pruned_sold[k] = info
+
+    if removed_count > 0 or relisted_ids or len(pruned_sold) != len(sold_items):
+        save_json_dict(SOLD_FILE, pruned_sold)
+    if removed_count > 0:
+        print(f"{removed_count} آیتم با Prismatic Gem در تاریخچه ۷ روزه ثبت شد.")
+
+
 def main() -> None:
     seen_items = load_json_dict(STATE_FILE)
     blocked_items = load_json_dict(BLOCKED_FILE)
+    sold_items = load_json_dict(SOLD_FILE)
 
     current_items = fetch_offers()
     if current_items is None:
         return
 
     active_ids = set(current_items.keys())
-    removed_sold_count = sum(1 for k in seen_items if k not in active_ids)
-    if removed_sold_count > 0:
-        print(f"{removed_sold_count} آیتم فروخته‌شده یا خارج‌شده از لیست حذف شد.")
+    update_sold_items(seen_items, active_ids, sold_items)
 
     if blocked_items:
         cleaned_blocked = {k: v for k, v in blocked_items.items() if k in active_ids}
