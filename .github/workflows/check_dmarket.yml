@@ -2,7 +2,7 @@ name: Check DMarket Fractal Gems
 
 on:
   repository_dispatch:
-    types: [run.dmarket-check]
+    types: [run-dmarket-check]
   workflow_dispatch:
 
 permissions:
@@ -33,6 +33,7 @@ jobs:
           python watcher.py
           python gem_list.py
           python weather_check.py
+          python arcana_check.py
 
       - name: Commit updated state
         run: |
@@ -45,6 +46,8 @@ jobs:
           git add last_update_id.txt || true
           git add weather_tg_offset.txt || true
           git add weather_last_update_id.txt || true
+          git add arcana_tg_offset.txt || true
+          git add arcana_last_update_id.txt || true
           git commit -m "Update DMarket state, blocks, sold items and telegram offset" || echo "No state changes to commit"
           git pull --rebase origin main || true
           git push
