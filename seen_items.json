@@ -3667,5 +3667,17 @@
       "Creator's Light"
     ],
     "price": 178.95
+  },
+  "58779a6e-63ef-40ab-b996-5cbd9ed52f9e": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 42.82
+  },
+  "37a39e15-1c88-48ed-9011-664f5c712c5b": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Brusque Britches Beige"
+    ],
+    "price": 42.83
   }
 }
