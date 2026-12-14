@@ -4263,5 +4263,17 @@
       "Diretide Orange"
     ],
     "price": 57.9
+  },
+  "a01af04d-85c7-49c9-8eab-fa0b97c06ab8": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 42.6
+  },
+  "f5d9a2ea-430a-4b27-bd02-1a2654a8652e": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Brusque Britches Beige"
+    ],
+    "price": 42.61
   }
 }
