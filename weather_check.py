@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import html
+import json
 import os
 from pathlib import Path
 import time
@@ -62,10 +63,17 @@ def _sign_ed25519(private_key_str: str, message: bytes) -> str | None:
     return None
 
 
-def sign_dmarket_request(method: str, path_and_query: str, body: str = "") -> dict[str, str]:
+def sign_dmarket_request(
+    method: str,
+    decoded_path_and_query: str,
+    body: str = "",
+    is_json: bool = False,
+) -> dict[str, str]:
     timestamp = str(int(time.time()))
-    string_to_sign = f"{method.upper()}{path_and_query}{body}{timestamp}"
+    string_to_sign = f"{method.upper()}{decoded_path_and_query}{body}{timestamp}"
     headers: dict[str, str] = {"Accept": "application/json"}
+    if is_json:
+        headers["Content-Type"] = "application/json"
 
     if DMARKET_PUBLIC_KEY and DMARKET_PRIVATE_KEY:
         ed_sig = _sign_ed25519(DMARKET_PRIVATE_KEY, string_to_sign.encode("utf-8"))
@@ -98,181 +106,136 @@ def sign_dmarket_request(method: str, path_and_query: str, body: str = "") -> di
     return headers
 
 
-def parse_usd_price(raw_val: object) -> float | None:
+def cents_to_usd(raw_val: object) -> float | None:
     if raw_val is None:
         return None
     if isinstance(raw_val, dict):
-        raw_val = (
-            raw_val.get("USD")
-            or raw_val.get("amount")
-            or raw_val.get("usd")
-            or raw_val.get("value")
-            or raw_val.get("price")
-        )
+        raw_val = raw_val.get("Amount") or raw_val.get("amount") or raw_val.get("USD")
     if raw_val is None:
         return None
     try:
-        val = float(raw_val)
-        if val <= 0:
+        cents = float(raw_val)
+        if cents <= 0:
             return None
-        if val > 10000:
-            val = val / 100.0
-        return round(val, 2)
+        return round(cents / 100.0, 2)
     except (ValueError, TypeError):
         return None
 
 
-def offer_has_trade_lock(offer: dict) -> bool:
-    for section_key in ("extra", "dota2", "attributes"):
-        sec = offer.get(section_key)
-        if isinstance(sec, dict):
-            for k in ("tradeLockDuration", "tradeLock", "tradable", "isTradable"):
-                if k in sec and sec[k] is not None:
-                    v = sec[k]
-                    if isinstance(v, (int, float)) and v > 0:
-                        return True
-                    if isinstance(v, str) and v.strip() not in ("", "0", "false", "False", "none", "None"):
-                        return True
-                    if isinstance(v, bool) and k in ("tradable", "isTradable"):
-                        return not v
-
-    for k in ("tradeLockDuration", "tradeLock", "tradable", "isTradable"):
-        if k in offer and offer[k] is not None:
-            v = offer[k]
-            if isinstance(v, (int, float)) and v > 0:
-                return True
-            if isinstance(v, str) and v.strip() not in ("", "0", "false", "False", "none", "None"):
-                return True
-            if isinstance(v, bool) and k in ("tradable", "isTradable"):
-                return not v
-
-    return False
-
-
 def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
-    encoded_title = requests.utils.quote(title)
-    path_and_query = (
-        f"/exchange/v1/market/items/v2"
-        f"?title={encoded_title}"
-        f"&orderBy=price&orderDir=asc"
-        f"&isLoggedIn=false"
-        f"&gameId={GAME_ID}"
-        f"&pageSize=100"
-        f"&side=market&currency=USD&platform=browser"
+    """
+    با استفاده از /marketplace-api/v2/offers و بررسی دقیق attributes.tradable
+    برمی‌گرداند: (کمترین قیمت با Trade Lock, کمترین قیمت بدون Trade Lock)
+    """
+    decoded_path = (
+        f"/marketplace-api/v2/offers"
+        f"?gameId={GAME_ID}"
+        f"&title={title}"
+        f"&orderBy=price"
+        f"&orderDir=asc"
+        f"&limit=100"
     )
-    url = f"{DMARKET_API_URL}{path_and_query}"
-    headers = sign_dmarket_request("GET", path_and_query)
+    encoded_url = (
+        f"{DMARKET_API_URL}/marketplace-api/v2/offers"
+        f"?gameId={GAME_ID}"
+        f"&title={requests.utils.quote(title)}"
+        f"&orderBy=price"
+        f"&orderDir=asc"
+        f"&limit=100"
+    )
+    headers = sign_dmarket_request("GET", decoded_path)
 
     min_locked: float | None = None
     min_unlocked: float | None = None
 
     try:
-        resp = HTTP.get(url, headers=headers, timeout=20)
+        resp = HTTP.get(encoded_url, headers=headers, timeout=20)
         resp.raise_for_status()
         data = resp.json() or {}
-        offers = data.get("offers") or data.get("objects") or data.get("items") or []
-        if isinstance(offers, list):
-            for obj in offers:
-                if not isinstance(obj, dict):
-                    continue
-                price = None
-                if obj.get("priceCents") is not None:
-                    try:
-                        p = round(float(obj["priceCents"]) / 100.0, 2)
-                        if p > 0:
-                            price = p
-                    except (ValueError, TypeError):
-                        price = None
-                if price is None:
-                    price = parse_usd_price(obj.get("price"))
-                if price is None:
-                    continue
+        items = data.get("items") or []
+        for obj in items:
+            if not isinstance(obj, dict):
+                continue
+            attrs = obj.get("attributes") or {}
+            # اطمینان از تطابق دقیق عنوان (چون API بر اساس پیشوند فیلتر می‌کند)
+            item_title = str(attrs.get("title") or obj.get("title") or "").strip()
+            if item_title and item_title.lower() != title.lower():
+                continue
 
-                if offer_has_trade_lock(obj):
-                    if min_locked is None or price < min_locked:
-                        min_locked = price
-                else:
-                    if min_unlocked is None or price < min_unlocked:
-                        min_unlocked = price
+            price = cents_to_usd(obj.get("priceCents"))
+            if price is None:
+                continue
+
+            tradable = attrs.get("tradable")
+            has_lock = (tradable is False)
+
+            if has_lock:
+                if min_locked is None or price < min_locked:
+                    min_locked = price
+            else:
+                if min_unlocked is None or price < min_unlocked:
+                    min_unlocked = price
     except Exception as err:
         print(f"خطا در دریافت قیمت فروش برای {title}: {err}")
 
     return min_locked, min_unlocked
 
 
-def extract_target_price_from_row(row: dict) -> float | None:
-    for key in ("price", "targetPrice", "amount", "bestPrice", "maxPrice", "priceCents"):
-        if key not in row or row[key] is None:
-            continue
-        raw = row[key]
-        if key == "priceCents":
-            try:
-                raw = float(raw) / 100.0
-            except (ValueError, TypeError):
-                continue
-        p = parse_usd_price(raw)
-        if p is not None:
-            return p
-    return None
+def fetch_all_highest_targets(titles: list[str]) -> dict[str, float | None]:
+    """
+    ۱. اول از POST /marketplace-api/v1/aggregated-prices همه را یک‌جا می‌گیرد (orderBestPrice).
+    ۲. برای هر آیتمی که باقی ماند، GET /marketplace-api/v1/targets-by-title/{gameId}/{title}
+       را با امضای DECODED و URL به صورت percent-encoded صدا می‌زند.
+    """
+    result: dict[str, float | None] = {t: None for t in titles}
 
-
-def collect_target_prices_recursive(obj: object, prices: list[float], depth: int = 0) -> None:
-    if depth > 5 or obj is None:
-        return
-    if isinstance(obj, list):
-        for item in obj:
-            collect_target_prices_recursive(item, prices, depth + 1)
-    elif isinstance(obj, dict):
-        row_price = extract_target_price_from_row(obj)
-        if row_price is not None:
-            prices.append(row_price)
-        for v in obj.values():
-            if isinstance(v, (dict, list)):
-                collect_target_prices_recursive(v, prices, depth + 1)
-
-
-def fetch_highest_target_price(title: str) -> float | None:
-    encoded_path_title = requests.utils.quote(title, safe="")
-    encoded_query_title = requests.utils.quote(title)
-    candidates = [
-        f"/marketplace-api/v1/targets-by-title/{GAME_ID}/{encoded_path_title}",
-        f"/marketplace-api/v1/targets-by-title/{GAME_ID}/{encoded_path_title}?limit=50",
-        f"/exchange/v1/target/best-offers?Title={encoded_query_title}&GameId={GAME_ID}",
-    ]
-
-    for path_and_query in candidates:
-        url = f"{DMARKET_API_URL}{path_and_query}"
-        headers = sign_dmarket_request("GET", path_and_query)
-        try:
-            resp = HTTP.get(url, headers=headers, timeout=20)
-            if resp.status_code in (400, 401, 403, 404):
-                continue
-            resp.raise_for_status()
+    # مرحله ۱: aggregated-prices
+    agg_path = "/marketplace-api/v1/aggregated-prices"
+    payload_obj = {
+        "filter": {
+            "game": GAME_ID,
+            "titles": titles,
+        },
+        "limit": "100",
+    }
+    body_str = json.dumps(payload_obj, separators=(",", ":"))
+    headers = sign_dmarket_request("POST", agg_path, body=body_str, is_json=True)
+    try:
+        resp = HTTP.post(f"{DMARKET_API_URL}{agg_path}", data=body_str, headers=headers, timeout=20)
+        if resp.ok:
             data = resp.json() or {}
+            for row in data.get("aggregatedPrices") or []:
+                if not isinstance(row, dict):
+                    continue
+                t_name = str(row.get("title") or "").strip()
+                best_order = cents_to_usd(row.get("orderBestPrice"))
+                if t_name in result and best_order is not None:
+                    result[t_name] = best_order
+    except Exception as err:
+        print(f"خطا در aggregated-prices: {err}")
 
-            found_prices: list[float] = []
-            items = (
-                data.get("targets")
-                or data.get("orders")
-                or data.get("offers")
-                or data.get("objects")
-                or data.get("items")
-            )
-            if isinstance(items, list):
-                for row in items:
-                    if isinstance(row, dict):
-                        p = extract_target_price_from_row(row)
-                        if p is not None:
-                            found_prices.append(p)
-            else:
-                collect_target_prices_recursive(data, found_prices)
-
-            if found_prices:
-                return round(max(found_prices), 2)
-        except Exception:
+    # مرحله ۲: تکمیل موارد باقی‌مانده با targets-by-title (امضای Decoded + URL Encoded)
+    for title in titles:
+        if result[title] is not None:
             continue
+        decoded_path = f"/marketplace-api/v1/targets-by-title/{GAME_ID}/{title}"
+        encoded_path = f"/marketplace-api/v1/targets-by-title/{GAME_ID}/{requests.utils.quote(title, safe='')}"
+        headers = sign_dmarket_request("GET", decoded_path)
+        try:
+            resp = HTTP.get(f"{DMARKET_API_URL}{encoded_path}", headers=headers, timeout=20)
+            if not resp.ok:
+                continue
+            data = resp.json() or {}
+            orders = data.get("orders") or []
+            prices = [cents_to_usd(o.get("price")) for o in orders if isinstance(o, dict)]
+            valid_prices = [p for p in prices if p is not None]
+            if valid_prices:
+                result[title] = max(valid_prices)
+        except Exception as err:
+            print(f"خطا در targets-by-title برای {title}: {err}")
+        time.sleep(0.15)
 
-    return None
+    return result
 
 
 def calc_profit(target_price: float | None, sell_price: float | None) -> tuple[float | None, float | None]:
@@ -309,12 +272,13 @@ def sort_key_desc(row: dict) -> tuple[float, float, float]:
 
 
 def build_weather_report() -> str:
+    targets_map = fetch_all_highest_targets(WEATHER_ITEMS)
     rows: list[dict] = []
 
     for title in WEATHER_ITEMS:
         short_name = title.replace("Genuine Weather ", "")
         min_locked, min_unlocked = fetch_lowest_sell_prices(title)
-        max_target = fetch_highest_target_price(title)
+        max_target = targets_map.get(title)
 
         p_locked_usd, p_locked_pct = calc_profit(max_target, min_locked)
         p_unlocked_usd, p_unlocked_pct = calc_profit(max_target, min_unlocked)
@@ -329,7 +293,7 @@ def build_weather_report() -> str:
             "p_unlocked_usd": p_unlocked_usd,
             "p_unlocked_pct": p_unlocked_pct,
         })
-        time.sleep(0.2)
+        time.sleep(0.15)
 
     rows.sort(key=sort_key_desc, reverse=True)
 
