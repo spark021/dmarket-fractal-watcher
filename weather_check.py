@@ -6,6 +6,13 @@ from pathlib import Path
 import time
 import requests
 
+try:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization
+    HAS_CRYPTO = True
+except Exception:
+    HAS_CRYPTO = False
+
 BOT_TOKEN = (
     os.getenv("BOT_TOKEN", "").strip()
     or os.getenv("NEW_BOT_TOKEN", "").strip()
@@ -36,12 +43,40 @@ WEATHER_ITEMS = [
 HTTP = requests.Session()
 
 
+def _sign_ed25519(private_key_str: str, message: bytes) -> str | None:
+    if not HAS_CRYPTO or not private_key_str:
+        return None
+    try:
+        if "BEGIN" in private_key_str:
+            key = serialization.load_pem_private_key(private_key_str.encode("utf-8"), password=None)
+            if isinstance(key, Ed25519PrivateKey):
+                return key.sign(message).hex()
+        raw = bytes.fromhex(private_key_str)
+        if len(raw) == 64:
+            raw = raw[:32]
+        if len(raw) == 32:
+            key = Ed25519PrivateKey.from_private_bytes(raw)
+            return key.sign(message).hex()
+    except Exception:
+        return None
+    return None
+
+
 def sign_dmarket_request(method: str, path_and_query: str, body: str = "") -> dict[str, str]:
     timestamp = str(int(time.time()))
     string_to_sign = f"{method.upper()}{path_and_query}{body}{timestamp}"
     headers: dict[str, str] = {"Accept": "application/json"}
 
     if DMARKET_PUBLIC_KEY and DMARKET_PRIVATE_KEY:
+        ed_sig = _sign_ed25519(DMARKET_PRIVATE_KEY, string_to_sign.encode("utf-8"))
+        if ed_sig:
+            headers.update({
+                "X-Api-Key": DMARKET_PUBLIC_KEY,
+                "X-Sign-Date": timestamp,
+                "X-Request-Sign": f"dmar ed25519 {ed_sig}",
+            })
+            return headers
+
         try:
             key_bytes = bytes.fromhex(DMARKET_PRIVATE_KEY)
         except ValueError:
@@ -189,10 +224,9 @@ def extract_target_price_from_row(row: dict) -> float | None:
 def fetch_highest_target_price(title: str) -> float | None:
     encoded_title = requests.utils.quote(title)
     candidates = [
+        f"/marketplace-api/v2/user/targets?gameId={GAME_ID}&title={encoded_title}&orderBy=price&orderDir=desc&limit=20",
+        f"/marketplace-api/v1/targets-by-title/{GAME_ID}/{requests.utils.quote(title, safe='')}",
         f"/exchange/v1/target/best-offers?Title={encoded_title}&GameId={GAME_ID}",
-        f"/exchange/v1/target/best-offers?title={encoded_title}&gameId={GAME_ID}",
-        f"/exchange/v1/targets?Title={encoded_title}&GameId={GAME_ID}&limit=50&orderBy=price&orderDir=desc",
-        f"/exchange/v1/targets?title={encoded_title}&gameId={GAME_ID}&limit=50&orderBy=price&orderDir=desc",
     ]
 
     best_price: float | None = None
@@ -202,7 +236,7 @@ def fetch_highest_target_price(title: str) -> float | None:
         headers = sign_dmarket_request("GET", path_and_query)
         try:
             resp = HTTP.get(url, headers=headers, timeout=20)
-            if resp.status_code in (400, 404):
+            if resp.status_code in (400, 401, 403, 404):
                 continue
             resp.raise_for_status()
             data = resp.json() or {}
@@ -287,7 +321,6 @@ def build_weather_report() -> str:
         })
         time.sleep(0.2)
 
-    # مرتب‌سازی از بالا به پایین بر اساس بیشترین قیمت
     rows.sort(key=sort_key_desc, reverse=True)
 
     lines = [
