@@ -110,24 +110,84 @@ def cents_to_usd(raw_val: object) -> float | None:
     if raw_val is None:
         return None
     if isinstance(raw_val, dict):
-        raw_val = raw_val.get("Amount") or raw_val.get("amount") or raw_val.get("USD")
+        raw_val = (
+            raw_val.get("Amount")
+            or raw_val.get("amount")
+            or raw_val.get("USD")
+            or raw_val.get("usd")
+            or raw_val.get("value")
+        )
     if raw_val is None:
         return None
     try:
-        cents = float(raw_val)
-        if cents <= 0:
+        val = float(raw_val)
+        if val <= 0:
             return None
-        return round(cents / 100.0, 2)
+        if val > 10000:
+            return round(val / 100.0, 2)
+        return round(val, 2)
     except (ValueError, TypeError):
         return None
 
 
+def parse_offer_price_usd(obj: dict) -> float | None:
+    if obj.get("priceCents") is not None:
+        try:
+            c = float(obj["priceCents"])
+            if c > 0:
+                return round(c / 100.0, 2)
+        except (ValueError, TypeError):
+            pass
+
+    raw_price = obj.get("price")
+    if isinstance(raw_price, dict):
+        val = raw_price.get("USD") or raw_price.get("amount") or raw_price.get("Amount")
+        if val is not None:
+            try:
+                f = float(val)
+                if f > 0:
+                    return round(f / 100.0 if f > 5000 else f, 2)
+            except (ValueError, TypeError):
+                pass
+    elif raw_price is not None:
+        try:
+            f = float(raw_price)
+            if f > 0:
+                return round(f / 100.0 if f > 5000 else f, 2)
+        except (ValueError, TypeError):
+            pass
+    return None
+
+
+def is_trade_locked(obj: dict) -> bool:
+    attrs = obj.get("attributes") if isinstance(obj.get("attributes"), dict) else {}
+    extra = obj.get("extra") if isinstance(obj.get("extra"), dict) else {}
+    dota2 = obj.get("dota2") if isinstance(obj.get("dota2"), dict) else {}
+
+    for container in (attrs, extra, dota2, obj):
+        if "tradable" in container and isinstance(container["tradable"], bool):
+            return not container["tradable"]
+        if "isTradable" in container and isinstance(container["isTradable"], bool):
+            return not container["isTradable"]
+
+    for container in (attrs, extra, dota2, obj):
+        for k in ("tradeLockDuration", "tradeLock", "tradeLockDays"):
+            if k in container and container[k] is not None:
+                v = container[k]
+                if isinstance(v, (int, float)) and v > 0:
+                    return True
+                if isinstance(v, str) and v.strip() not in ("", "0", "0s", "null", "None", "false", "False"):
+                    return True
+
+    return False
+
+
 def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
-    """
-    با استفاده از /marketplace-api/v2/offers و بررسی دقیق attributes.tradable
-    برمی‌گرداند: (کمترین قیمت با Trade Lock, کمترین قیمت بدون Trade Lock)
-    """
-    decoded_path = (
+    min_locked: float | None = None
+    min_unlocked: float | None = None
+
+    # تلاش ۱: /marketplace-api/v2/offers
+    decoded_v2 = (
         f"/marketplace-api/v2/offers"
         f"?gameId={GAME_ID}"
         f"&title={title}"
@@ -135,7 +195,7 @@ def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
         f"&orderDir=asc"
         f"&limit=100"
     )
-    encoded_url = (
+    encoded_v2 = (
         f"{DMARKET_API_URL}/marketplace-api/v2/offers"
         f"?gameId={GAME_ID}"
         f"&title={requests.utils.quote(title)}"
@@ -143,53 +203,65 @@ def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
         f"&orderDir=asc"
         f"&limit=100"
     )
-    headers = sign_dmarket_request("GET", decoded_path)
-
-    min_locked: float | None = None
-    min_unlocked: float | None = None
-
     try:
-        resp = HTTP.get(encoded_url, headers=headers, timeout=20)
-        resp.raise_for_status()
-        data = resp.json() or {}
-        items = data.get("items") or []
-        for obj in items:
-            if not isinstance(obj, dict):
-                continue
-            attrs = obj.get("attributes") or {}
-            # اطمینان از تطابق دقیق عنوان (چون API بر اساس پیشوند فیلتر می‌کند)
-            item_title = str(attrs.get("title") or obj.get("title") or "").strip()
-            if item_title and item_title.lower() != title.lower():
-                continue
-
-            price = cents_to_usd(obj.get("priceCents"))
-            if price is None:
-                continue
-
-            tradable = attrs.get("tradable")
-            has_lock = (tradable is False)
-
-            if has_lock:
-                if min_locked is None or price < min_locked:
-                    min_locked = price
-            else:
-                if min_unlocked is None or price < min_unlocked:
-                    min_unlocked = price
+        resp = HTTP.get(encoded_v2, headers=sign_dmarket_request("GET", decoded_v2), timeout=20)
+        if resp.ok:
+            data = resp.json() or {}
+            for obj in data.get("items") or []:
+                if not isinstance(obj, dict):
+                    continue
+                price = parse_offer_price_usd(obj)
+                if price is None:
+                    continue
+                if is_trade_locked(obj):
+                    if min_locked is None or price < min_locked:
+                        min_locked = price
+                else:
+                    if min_unlocked is None or price < min_unlocked:
+                        min_unlocked = price
     except Exception as err:
-        print(f"خطا در دریافت قیمت فروش برای {title}: {err}")
+        print(f"خطا در v2/offers برای {title}: {err}")
+
+    if min_locked is not None or min_unlocked is not None:
+        return min_locked, min_unlocked
+
+    # تلاش ۲ (Fallback): /exchange/v1/market/items/v2
+    encoded_title = requests.utils.quote(title)
+    path_v1 = (
+        f"/exchange/v1/market/items/v2"
+        f"?title={encoded_title}"
+        f"&orderBy=price&orderDir=asc"
+        f"&isLoggedIn=false"
+        f"&gameId={GAME_ID}"
+        f"&pageSize=100"
+        f"&side=market&currency=USD&platform=browser"
+    )
+    try:
+        resp = HTTP.get(f"{DMARKET_API_URL}{path_v1}", headers=sign_dmarket_request("GET", path_v1), timeout=20)
+        if resp.ok:
+            data = resp.json() or {}
+            offers = data.get("offers") or data.get("objects") or data.get("items") or []
+            for obj in offers:
+                if not isinstance(obj, dict):
+                    continue
+                price = parse_offer_price_usd(obj)
+                if price is None:
+                    continue
+                if is_trade_locked(obj):
+                    if min_locked is None or price < min_locked:
+                        min_locked = price
+                else:
+                    if min_unlocked is None or price < min_unlocked:
+                        min_unlocked = price
+    except Exception as err:
+        print(f"خطا در market/items/v2 برای {title}: {err}")
 
     return min_locked, min_unlocked
 
 
 def fetch_all_highest_targets(titles: list[str]) -> dict[str, float | None]:
-    """
-    ۱. اول از POST /marketplace-api/v1/aggregated-prices همه را یک‌جا می‌گیرد (orderBestPrice).
-    ۲. برای هر آیتمی که باقی ماند، GET /marketplace-api/v1/targets-by-title/{gameId}/{title}
-       را با امضای DECODED و URL به صورت percent-encoded صدا می‌زند.
-    """
     result: dict[str, float | None] = {t: None for t in titles}
 
-    # مرحله ۱: aggregated-prices
     agg_path = "/marketplace-api/v1/aggregated-prices"
     payload_obj = {
         "filter": {
@@ -214,7 +286,6 @@ def fetch_all_highest_targets(titles: list[str]) -> dict[str, float | None]:
     except Exception as err:
         print(f"خطا در aggregated-prices: {err}")
 
-    # مرحله ۲: تکمیل موارد باقی‌مانده با targets-by-title (امضای Decoded + URL Encoded)
     for title in titles:
         if result[title] is not None:
             continue
