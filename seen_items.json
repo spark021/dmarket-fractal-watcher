@@ -3724,5 +3724,12 @@
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
     "price": 25.11
+  },
+  "2bc2d09a-fd61-40e8-944c-a8d647e5328e": {
+    "title": "Autographed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Cursed Black"
+    ],
+    "price": 178.95
   }
 }
