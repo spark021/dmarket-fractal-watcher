@@ -315,9 +315,6 @@ def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> None:
 
 def main() -> None:
     seen_items = load_json_dict(STATE_FILE)
-    for k, v in seen_items.items():
-        v["prismatic_gems"] = clean_prismatic_list(v.get("prismatic_gems") or [])
-
     blocked_items = load_json_dict(BLOCKED_FILE)
 
     current_items = fetch_offers()
@@ -325,6 +322,9 @@ def main() -> None:
         return
 
     active_ids = set(current_items.keys())
+    removed_sold_count = sum(1 for k in seen_items if k not in active_ids)
+    if removed_sold_count > 0:
+        print(f"{removed_sold_count} آیتم فروخته‌شده یا خارج‌شده از لیست حذف شد.")
 
     if blocked_items:
         cleaned_blocked = {k: v for k, v in blocked_items.items() if k in active_ids}
@@ -358,9 +358,8 @@ def main() -> None:
                 send_telegram_alert(cid, item_id, info)
                 sent_count += 1
 
-    print(f"تعداد آیتم‌های بررسی‌شده: {len(current_items)} | تعداد پیام هشدار ارسال‌شده: {sent_count}")
-    seen_items.update(current_items)
-    save_json_dict(STATE_FILE, seen_items)
+    print(f"تعداد آیتم‌های فعال: {len(current_items)} | تعداد پیام هشدار ارسال‌شده: {sent_count}")
+    save_json_dict(STATE_FILE, current_items)
 
 
 if __name__ == "__main__":
