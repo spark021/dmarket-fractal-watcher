@@ -2808,5 +2808,24 @@
       "Brusque Britches Beige"
     ],
     "price": 42.77
+  },
+  "42cf7f51-0f3f-4277-a7a0-d86734c1cfc8": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Diretide Orange"
+    ],
+    "price": 57.0
+  },
+  "5ed4a3d9-5570-4094-bd3b-bb9d3b1d4eec": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Red"
+    ],
+    "price": 66.0
+  },
+  "5697f2f7-8a64-4067-8b4f-6410f3ee2fa5": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 42.76
   }
 }
