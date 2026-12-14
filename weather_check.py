@@ -114,9 +114,6 @@ def offer_has_trade_lock(offer: dict) -> bool:
 
 
 def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
-    """
-    برمی‌گرداند: (کمترین قیمت دارای Trade Lock, کمترین قیمت بدون Trade Lock)
-    """
     encoded_title = requests.utils.quote(title)
     path_and_query = (
         f"/exchange/v1/market/items/v2"
@@ -167,14 +164,35 @@ def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
     return min_locked, min_unlocked
 
 
+def extract_target_price_from_row(row: dict) -> float | None:
+    price_obj = row.get("price")
+    if isinstance(price_obj, dict):
+        p = parse_usd_price(price_obj)
+        if p is not None:
+            return p
+
+    for key in ("price", "targetPrice", "amount", "bestPrice", "maxPrice", "priceCents"):
+        if key not in row or row[key] is None:
+            continue
+        raw = row[key]
+        if key == "priceCents":
+            try:
+                raw = float(raw) / 100.0
+            except (ValueError, TypeError):
+                continue
+        p = parse_usd_price(raw)
+        if p is not None:
+            return p
+    return None
+
+
 def fetch_highest_target_price(title: str) -> float | None:
-    """
-    بالاترین قیمت Target (خرید) برای آیتم را می‌گیرد.
-    """
     encoded_title = requests.utils.quote(title)
     candidates = [
         f"/exchange/v1/target/best-offers?Title={encoded_title}&GameId={GAME_ID}",
+        f"/exchange/v1/target/best-offers?title={encoded_title}&gameId={GAME_ID}",
         f"/exchange/v1/targets?Title={encoded_title}&GameId={GAME_ID}&limit=50&orderBy=price&orderDir=desc",
+        f"/exchange/v1/targets?title={encoded_title}&gameId={GAME_ID}&limit=50&orderBy=price&orderDir=desc",
     ]
 
     best_price: float | None = None
@@ -184,13 +202,14 @@ def fetch_highest_target_price(title: str) -> float | None:
         headers = sign_dmarket_request("GET", path_and_query)
         try:
             resp = HTTP.get(url, headers=headers, timeout=20)
-            if resp.status_code == 404:
+            if resp.status_code in (400, 404):
                 continue
             resp.raise_for_status()
             data = resp.json() or {}
 
             items = (
                 data.get("targets")
+                or data.get("orders")
                 or data.get("offers")
                 or data.get("objects")
                 or data.get("items")
@@ -200,13 +219,7 @@ def fetch_highest_target_price(title: str) -> float | None:
                 for row in items:
                     if not isinstance(row, dict):
                         continue
-                    raw_p = (
-                        row.get("price")
-                        or row.get("targetPrice")
-                        or row.get("amount")
-                        or (row.get("priceCents") / 100.0 if row.get("priceCents") is not None else None)
-                    )
-                    p = parse_usd_price(raw_p)
+                    p = extract_target_price_from_row(row)
                     if p is not None and (best_price is None or p > best_price):
                         best_price = p
 
@@ -243,11 +256,16 @@ def fmt_pct_signed(val: float | None) -> str:
     return f"+{val:.2f}%"
 
 
+def sort_key_desc(row: dict) -> tuple[float, float, float]:
+    locked = row["min_locked"] if row["min_locked"] is not None else -1.0
+    unlocked = row["min_unlocked"] if row["min_unlocked"] is not None else -1.0
+    target = row["max_target"] if row["max_target"] is not None else -1.0
+    primary = max(locked, unlocked, target)
+    return (primary, locked, unlocked)
+
+
 def build_weather_report() -> str:
-    lines = [
-        "🌦 <b>بررسی Weatherها (کارمزد فروش ۵٪)</b>",
-        "━━━━━━━━━━━━━━",
-    ]
+    rows: list[dict] = []
 
     for title in WEATHER_ITEMS:
         short_name = title.replace("Genuine Weather ", "")
@@ -257,17 +275,37 @@ def build_weather_report() -> str:
         p_locked_usd, p_locked_pct = calc_profit(max_target, min_locked)
         p_unlocked_usd, p_unlocked_pct = calc_profit(max_target, min_unlocked)
 
-        target_txt = f"${max_target:.2f}" if max_target is not None else "نامشخص"
-        locked_txt = f"${min_locked:.2f}" if min_locked is not None else "—"
-        unlocked_txt = f"${min_unlocked:.2f}" if min_unlocked is not None else "—"
+        rows.append({
+            "short_name": short_name,
+            "min_locked": min_locked,
+            "min_unlocked": min_unlocked,
+            "max_target": max_target,
+            "p_locked_usd": p_locked_usd,
+            "p_locked_pct": p_locked_pct,
+            "p_unlocked_usd": p_unlocked_usd,
+            "p_unlocked_pct": p_unlocked_pct,
+        })
+        time.sleep(0.2)
+
+    # مرتب‌سازی از بالا به پایین بر اساس بیشترین قیمت
+    rows.sort(key=sort_key_desc, reverse=True)
+
+    lines = [
+        "🌦 <b>بررسی Weatherها (از گران‌ترین به ارزان‌ترین | کارمزد ۵٪)</b>",
+        "━━━━━━━━━━━━━━",
+    ]
+
+    for r in rows:
+        target_txt = f"${r['max_target']:.2f}" if r["max_target"] is not None else "نامشخص"
+        locked_txt = f"${r['min_locked']:.2f}" if r["min_locked"] is not None else "—"
+        unlocked_txt = f"${r['min_unlocked']:.2f}" if r["min_unlocked"] is not None else "—"
 
         lines.append(
-            f"\n🔹 <b>{html.escape(short_name)}</b>\n"
+            f"\n🔹 <b>{html.escape(r['short_name'])}</b>\n"
             f"  🎯 بالاترین Target: <b>{target_txt}</b>\n"
-            f"  🔒 با Trade Lock: <b>{locked_txt}</b> | سود: <b>{fmt_usd_signed(p_locked_usd)} ({fmt_pct_signed(p_locked_pct)})</b>\n"
-            f"  🔓 بدون Trade Lock: <b>{unlocked_txt}</b> | سود: <b>{fmt_usd_signed(p_unlocked_usd)} ({fmt_pct_signed(p_unlocked_pct)})</b>"
+            f"  🔒 با Trade Lock: <b>{locked_txt}</b> | سود: <b>{fmt_usd_signed(r['p_locked_usd'])} ({fmt_pct_signed(r['p_locked_pct'])})</b>\n"
+            f"  🔓 بدون Trade Lock: <b>{unlocked_txt}</b> | سود: <b>{fmt_usd_signed(r['p_unlocked_usd'])} ({fmt_pct_signed(r['p_unlocked_pct'])})</b>"
         )
-        time.sleep(0.2)
 
     return "\n".join(lines)
 
