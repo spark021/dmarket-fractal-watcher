@@ -4192,5 +4192,27 @@
       "Earth Green"
     ],
     "price": 68.0
+  },
+  "8185e579-04f9-44e8-a642-10f0e0b7cf5b": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 25.04
+  },
+  "e58a4561-f24d-41f0-a422-1f95a7cb6e8a": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 25.04
+  },
+  "03246957-8491-4ef1-8c3a-a1d73767dd7c": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 42.62
+  },
+  "c2c5a615-f20a-43f8-a556-016348c81a2a": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Brusque Britches Beige"
+    ],
+    "price": 42.63
   }
 }
