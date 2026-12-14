@@ -22,6 +22,7 @@ ITEM_TITLE = os.getenv("ITEM_TITLE", "Fractal Horns of Inner Abysm").strip()
 GAME_ID = os.getenv("GAME_ID", "9a92").strip()
 MAX_PRICE = float(os.getenv("MAX_PRICE", "300"))
 LIMIT = int(os.getenv("LIMIT", "100"))
+MAX_PAGES = int(os.getenv("MAX_PAGES", "5"))
 
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 BLOCKED_FILE = Path(os.getenv("BLOCKED_FILE", "blocked_items.json"))
@@ -225,14 +226,7 @@ def extract_price_usd(offer: dict) -> float | None:
         return None
 
 
-def parse_offers_payload(data: dict) -> dict[str, dict]:
-    offers = data.get("offers") or data.get("objects") or data.get("items") or []
-    if not isinstance(offers, list):
-        offers = []
-    total = data.get("total", len(offers))
-    print(f"تعداد کل آفرهای دریافت‌شده: {len(offers)} (total: {total})")
-
-    current_items: dict[str, dict] = {}
+def parse_offers_list(offers: list, target_dict: dict[str, dict]) -> None:
     for obj in offers:
         if not isinstance(obj, dict):
             continue
@@ -247,39 +241,69 @@ def parse_offers_payload(data: dict) -> dict[str, dict]:
             continue
 
         gems = extract_gems(obj)
-        current_items[offer_id] = {
+        target_dict[offer_id] = {
             "title": title,
             "prismatic_gems": gems,
             "price": price,
         }
 
-    return current_items
-
 
 def fetch_offers() -> dict[str, dict] | None:
     encoded_title = requests.utils.quote(ITEM_TITLE)
-    path_and_query = (
-        f"/exchange/v1/market/items/v2"
-        f"?title={encoded_title}"
-        f"&orderBy=updated&orderDir=desc"
-        f"&isLoggedIn=false"
-        f"&gameId={GAME_ID}"
-        f"&pageSize={LIMIT}"
-        f"&side=market&currency=USD&platform=browser"
+    all_items: dict[str, dict] = {}
+    page_token = ""
+    raw_total = 0
+    pages_fetched = 0
+
+    for _ in range(MAX_PAGES):
+        encoded_token = requests.utils.quote(page_token)
+        path_and_query = (
+            f"/exchange/v1/market/items/v2"
+            f"?title={encoded_title}"
+            f"&orderBy=updated&orderDir=desc"
+            f"&isLoggedIn=false"
+            f"&gameId={GAME_ID}"
+            f"&pageSize={LIMIT}"
+            f"&side=market&currency=USD&platform=browser"
+            f"&pageToken={encoded_token}"
+        )
+
+        url = f"{DMARKET_API_URL}{path_and_query}"
+        headers = sign_dmarket_request("GET", path_and_query)
+        try:
+            resp = requests.get(url, headers=headers, timeout=20)
+            resp.raise_for_status()
+            data = resp.json() or {}
+        except requests.HTTPError as err:
+            print(f"خطای HTTP در /exchange/v1/market/items/v2: {err}")
+            return all_items if pages_fetched > 0 else None
+        except Exception as err:
+            print(f"خطا در دریافت آفرها: {err}")
+            return all_items if pages_fetched > 0 else None
+
+        pages_fetched += 1
+        offers = data.get("offers") or data.get("objects") or data.get("items") or []
+        if not isinstance(offers, list) or not offers:
+            break
+
+        total_field = data.get("total")
+        if isinstance(total_field, dict):
+            raw_total = int(total_field.get("items") or len(offers))
+        elif isinstance(total_field, (int, float)):
+            raw_total = int(total_field)
+
+        parse_offers_list(offers, all_items)
+
+        next_token = str(data.get("pageToken") or "").strip()
+        if not next_token or next_token == page_token or len(offers) < LIMIT:
+            break
+        page_token = next_token
+
+    print(
+        f"تعداد صفحات دریافت‌شده: {pages_fetched} | "
+        f"آفرهای معتبر در بازه قیمت: {len(all_items)} (total: {raw_total})"
     )
-
-    url = f"{DMARKET_API_URL}{path_and_query}"
-    headers = sign_dmarket_request("GET", path_and_query)
-    try:
-        resp = requests.get(url, headers=headers, timeout=20)
-        resp.raise_for_status()
-        return parse_offers_payload(resp.json() or {})
-    except requests.HTTPError as err:
-        print(f"خطای HTTP در /exchange/v1/market/items/v2: {err}")
-    except Exception as err:
-        print(f"خطا در دریافت آفرها: {err}")
-
-    return None
+    return all_items
 
 
 def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> None:
