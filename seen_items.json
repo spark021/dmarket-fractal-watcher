@@ -3936,5 +3936,17 @@
       "Cursed Black"
     ],
     "price": 168.42
+  },
+  "089e0654-9035-43bf-92c1-b13e6f724bc6": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 42.72
+  },
+  "aaf5a615-9730-4c90-9d81-acd00039f883": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Brusque Britches Beige"
+    ],
+    "price": 42.73
   }
 }
