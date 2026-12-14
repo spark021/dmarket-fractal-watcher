@@ -107,6 +107,7 @@ def parse_usd_price(raw_val: object) -> float | None:
             or raw_val.get("amount")
             or raw_val.get("usd")
             or raw_val.get("value")
+            or raw_val.get("price")
         )
     if raw_val is None:
         return None
@@ -200,12 +201,6 @@ def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
 
 
 def extract_target_price_from_row(row: dict) -> float | None:
-    price_obj = row.get("price")
-    if isinstance(price_obj, dict):
-        p = parse_usd_price(price_obj)
-        if p is not None:
-            return p
-
     for key in ("price", "targetPrice", "amount", "bestPrice", "maxPrice", "priceCents"):
         if key not in row or row[key] is None:
             continue
@@ -221,15 +216,29 @@ def extract_target_price_from_row(row: dict) -> float | None:
     return None
 
 
-def fetch_highest_target_price(title: str) -> float | None:
-    encoded_title = requests.utils.quote(title)
-    candidates = [
-        f"/marketplace-api/v2/user/targets?gameId={GAME_ID}&title={encoded_title}&orderBy=price&orderDir=desc&limit=20",
-        f"/marketplace-api/v1/targets-by-title/{GAME_ID}/{requests.utils.quote(title, safe='')}",
-        f"/exchange/v1/target/best-offers?Title={encoded_title}&GameId={GAME_ID}",
-    ]
+def collect_target_prices_recursive(obj: object, prices: list[float], depth: int = 0) -> None:
+    if depth > 5 or obj is None:
+        return
+    if isinstance(obj, list):
+        for item in obj:
+            collect_target_prices_recursive(item, prices, depth + 1)
+    elif isinstance(obj, dict):
+        row_price = extract_target_price_from_row(obj)
+        if row_price is not None:
+            prices.append(row_price)
+        for v in obj.values():
+            if isinstance(v, (dict, list)):
+                collect_target_prices_recursive(v, prices, depth + 1)
 
-    best_price: float | None = None
+
+def fetch_highest_target_price(title: str) -> float | None:
+    encoded_path_title = requests.utils.quote(title, safe="")
+    encoded_query_title = requests.utils.quote(title)
+    candidates = [
+        f"/marketplace-api/v1/targets-by-title/{GAME_ID}/{encoded_path_title}",
+        f"/marketplace-api/v1/targets-by-title/{GAME_ID}/{encoded_path_title}?limit=50",
+        f"/exchange/v1/target/best-offers?Title={encoded_query_title}&GameId={GAME_ID}",
+    ]
 
     for path_and_query in candidates:
         url = f"{DMARKET_API_URL}{path_and_query}"
@@ -241,28 +250,29 @@ def fetch_highest_target_price(title: str) -> float | None:
             resp.raise_for_status()
             data = resp.json() or {}
 
+            found_prices: list[float] = []
             items = (
                 data.get("targets")
                 or data.get("orders")
                 or data.get("offers")
                 or data.get("objects")
                 or data.get("items")
-                or []
             )
             if isinstance(items, list):
                 for row in items:
-                    if not isinstance(row, dict):
-                        continue
-                    p = extract_target_price_from_row(row)
-                    if p is not None and (best_price is None or p > best_price):
-                        best_price = p
+                    if isinstance(row, dict):
+                        p = extract_target_price_from_row(row)
+                        if p is not None:
+                            found_prices.append(p)
+            else:
+                collect_target_prices_recursive(data, found_prices)
 
-            if best_price is not None:
-                return best_price
+            if found_prices:
+                return round(max(found_prices), 2)
         except Exception:
             continue
 
-    return best_price
+    return None
 
 
 def calc_profit(target_price: float | None, sell_price: float | None) -> tuple[float | None, float | None]:
