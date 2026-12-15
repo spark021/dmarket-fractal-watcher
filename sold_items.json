@@ -52,5 +52,32 @@
     "price": 45.0,
     "sold_at": "2026-12-14T22:06:24.231433+00:00",
     "sold_ts": 1797285984
+  },
+  "c049bc41-f218-41c6-a5a8-ebf74b09bf6f": {
+    "title": "Autographed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Creator's Light"
+    ],
+    "price": 163.16,
+    "sold_at": "2026-12-15T04:22:22.764139+00:00",
+    "sold_ts": 1797308542
+  },
+  "5de6cbc7-3a5e-482a-b638-6c070ede0c1e": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Diretide Orange"
+    ],
+    "price": 57.65,
+    "sold_at": "2026-12-15T04:22:22.764139+00:00",
+    "sold_ts": 1797308542
+  },
+  "668db7f1-b1d6-498b-8108-a724d565fc29": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Red"
+    ],
+    "price": 66.65,
+    "sold_at": "2026-12-15T04:22:22.764139+00:00",
+    "sold_ts": 1797308542
   }
 }
