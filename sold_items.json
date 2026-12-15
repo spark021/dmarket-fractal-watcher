@@ -79,5 +79,14 @@
     "price": 66.65,
     "sold_at": "2026-12-15T04:22:22.764139+00:00",
     "sold_ts": 1797308542
+  },
+  "d4da0888-d64d-4ff2-acce-3f6c46f14346": {
+    "title": "Autographed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Creator's Light"
+    ],
+    "price": 176.0,
+    "sold_at": "2026-12-15T06:24:19.304997+00:00",
+    "sold_ts": 1797315859
   }
 }
