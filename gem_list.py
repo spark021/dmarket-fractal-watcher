@@ -18,7 +18,7 @@ SOLD_FILE = Path(os.getenv("SOLD_FILE", "sold_items.json"))
 TG_OFFSET_FILE = Path(os.getenv("TG_OFFSET_FILE", "tg_offset.txt"))
 LAST_UPD_FILE = Path("last_update_id.txt")
 
-MAX_CMD_AGE_SEC = 900
+MAX_CMD_AGE_SEC = 300  # ۵ دقیقه تا پیام‌های قدیمی در اجراهای تاخیری تکرار نشوند
 
 EXCLUDED_GEMS = {
     "reflection's shade",
@@ -80,6 +80,55 @@ MARKET_PAGE_URL = (
 
 MAX_PER_GEM = 3
 MAX_TG_LEN = 3500
+HTTP = requests.Session()
+
+
+def _should_retry_status(status_code: int) -> bool:
+    return status_code == 429 or status_code >= 500
+
+
+def http_get_retry(
+    url: str,
+    *,
+    params: dict | None = None,
+    timeout: int = 15,
+    retries: int = 3,
+) -> requests.Response | None:
+    for attempt in range(retries):
+        try:
+            resp = HTTP.get(url, params=params, timeout=timeout)
+            if _should_retry_status(resp.status_code) and attempt < retries - 1:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            return resp
+        except requests.RequestException as err:
+            if attempt == retries - 1:
+                print(f"خطای شبکه در GET ({url}): {err}")
+                return None
+            time.sleep(1.5 * (attempt + 1))
+    return None
+
+
+def http_post_retry(
+    url: str,
+    *,
+    json_payload: dict | None = None,
+    timeout: int = 15,
+    retries: int = 3,
+) -> requests.Response | None:
+    for attempt in range(retries):
+        try:
+            resp = HTTP.post(url, json=json_payload, timeout=timeout)
+            if _should_retry_status(resp.status_code) and attempt < retries - 1:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            return resp
+        except requests.RequestException as err:
+            if attempt == retries - 1:
+                print(f"خطای شبکه در POST ({url}): {err}")
+                return None
+            time.sleep(1.5 * (attempt + 1))
+    return None
 
 
 def is_valid_prismatic_gem(name: str) -> bool:
@@ -140,17 +189,18 @@ def write_int(path: Path, val: int) -> None:
 def send_message(chat_id: str, text: str) -> None:
     if not BOT_TOKEN:
         return
-    r = requests.post(
+    r = http_post_retry(
         f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-        json={
+        json_payload={
             "chat_id": chat_id,
             "text": text,
             "parse_mode": "HTML",
             "disable_web_page_preview": True,
         },
         timeout=15,
+        retries=3,
     )
-    if not r.ok:
+    if r is not None and not r.ok:
         r.raise_for_status()
 
 
@@ -387,11 +437,16 @@ def main() -> None:
     if offset is not None:
         params["offset"] = offset
 
-    resp = requests.get(
+    resp = http_get_retry(
         f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates",
         params=params,
         timeout=15,
+        retries=3,
     )
+    if resp is None:
+        print("دریافت آپدیت‌های تلگرام در gem_list ناموفق بود؛ رد شدن از این چرخه.")
+        return
+
     resp.raise_for_status()
     updates = resp.json().get("result") or []
     if not updates:
