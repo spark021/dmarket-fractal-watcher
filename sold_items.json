@@ -88,5 +88,23 @@
     "price": 176.0,
     "sold_at": "2026-12-15T06:24:19.304997+00:00",
     "sold_ts": 1797315859
+  },
+  "6a27bcca-6f50-4bf8-ae01-7bf9d49847c6": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Red"
+    ],
+    "price": 65.0,
+    "sold_at": "2026-12-15T07:20:35.618939+00:00",
+    "sold_ts": 1797319235
+  },
+  "8678b949-c8d0-4b28-b09b-4b5834ea19cf": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Diretide Orange"
+    ],
+    "price": 56.0,
+    "sold_at": "2026-12-15T07:20:35.618939+00:00",
+    "sold_ts": 1797319235
   }
 }
