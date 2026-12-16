@@ -403,5 +403,14 @@
     "price": 52.33,
     "sold_at": "2026-12-16T09:13:20.825824+00:00",
     "sold_ts": 1797412400
+  },
+  "181983ea-f34d-47ea-b33b-6959313c15c7": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Rubiline"
+    ],
+    "price": 185.0,
+    "sold_at": "2026-12-16T13:43:17.355209+00:00",
+    "sold_ts": 1797428597
   }
 }
