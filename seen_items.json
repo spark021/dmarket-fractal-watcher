@@ -1,4 +1,39 @@
 {
+  "107d174b-57f4-4afe-a116-b98978f64ab0": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Plague Grey"
+    ],
+    "price": 50.01
+  },
+  "289dbe2a-6c51-42b0-9bbc-ee6fc3186ae4": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Rubiline"
+    ],
+    "price": 179.09
+  },
+  "4304ecbd-77c6-4a0b-964a-66cf1fe1be34": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Earth Green"
+    ],
+    "price": 85.01
+  },
+  "a1ab3788-1ef2-4f94-bc67-909b80c8a3e7": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Miasmatic Grey"
+    ],
+    "price": 56.02
+  },
+  "e0784662-1148-40d0-be1e-55b620f4fdf1": {
+    "title": "Autographed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Cursed Black"
+    ],
+    "price": 230.0
+  },
   "078bb86a-51f5-470e-83f4-1acb2876dcc5": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -266,26 +301,12 @@
     "prismatic_gems": [],
     "price": 24.6
   },
-  "7c6e3ef9-3f5c-4e0f-a0c9-3cb0796bca74": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Miasmatic Grey"
-    ],
-    "price": 56.0
-  },
   "ffad7bc9-ed51-49c1-9470-9662ff4bdc12": {
     "title": "Fractal Horns of Inner Abysm",
     "prismatic_gems": [
       "Explosive Burst"
     ],
     "price": 40.0
-  },
-  "f06972e1-10ba-4271-9c94-7d7264f04363": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Plague Grey"
-    ],
-    "price": 50.0
   },
   "6f95bbaf-553b-4400-b75a-806910bdae05": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
@@ -307,20 +328,6 @@
       "Ships in the Night"
     ],
     "price": 45.99
-  },
-  "96f250e9-40ee-4d40-9e25-8f5b73c6e019": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Earth Green"
-    ],
-    "price": 85.0
-  },
-  "73d48466-c636-46c4-8833-b4423b790c23": {
-    "title": "Autographed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Cursed Black"
-    ],
-    "price": 234.0
   },
   "6bcfbf21-4e0c-44f1-8f56-5e11800d5bf5": {
     "title": "Fractal Horns of Inner Abysm",
@@ -356,13 +363,6 @@
       "Light Green"
     ],
     "price": 65.0
-  },
-  "67808af6-eefd-417a-ac72-e91da29daaeb": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Rubiline"
-    ],
-    "price": 179.08
   },
   "744c0bae-b3fe-45e5-a591-a54bd81029be": {
     "title": "Fractal Horns of Inner Abysm",
