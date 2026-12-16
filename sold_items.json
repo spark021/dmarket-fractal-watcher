@@ -430,5 +430,50 @@
     "price": 51.0,
     "sold_at": "2026-12-16T13:50:40.891757+00:00",
     "sold_ts": 1797429040
+  },
+  "107d174b-57f4-4afe-a116-b98978f64ab0": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Plague Grey"
+    ],
+    "price": 50.01,
+    "sold_at": "2026-12-16T14:12:23.585928+00:00",
+    "sold_ts": 1797430343
+  },
+  "289dbe2a-6c51-42b0-9bbc-ee6fc3186ae4": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Rubiline"
+    ],
+    "price": 179.09,
+    "sold_at": "2026-12-16T14:12:23.585928+00:00",
+    "sold_ts": 1797430343
+  },
+  "4304ecbd-77c6-4a0b-964a-66cf1fe1be34": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Earth Green"
+    ],
+    "price": 85.01,
+    "sold_at": "2026-12-16T14:12:23.585928+00:00",
+    "sold_ts": 1797430343
+  },
+  "a1ab3788-1ef2-4f94-bc67-909b80c8a3e7": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Miasmatic Grey"
+    ],
+    "price": 56.02,
+    "sold_at": "2026-12-16T14:12:23.585928+00:00",
+    "sold_ts": 1797430343
+  },
+  "e0784662-1148-40d0-be1e-55b620f4fdf1": {
+    "title": "Autographed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Cursed Black"
+    ],
+    "price": 230.0,
+    "sold_at": "2026-12-16T14:12:23.585928+00:00",
+    "sold_ts": 1797430343
   }
 }
