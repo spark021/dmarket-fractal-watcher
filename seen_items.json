@@ -1,4 +1,16 @@
 {
+  "600546dd-b106-498d-912a-5f1ff6e3830b": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Miasmatic Grey"
+    ],
+    "price": 57.5
+  },
+  "422cc190-1419-444f-a102-e152d5f767ae": {
+    "title": "Autographed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 23.72
+  },
   "8fef7de7-a87b-4455-8408-762689452a96": {
     "title": "Autographed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -65,11 +77,6 @@
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
     "price": 23.05
-  },
-  "c93e13ae-45d3-43fd-8319-265aa2eea139": {
-    "title": "Autographed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [],
-    "price": 23.75
   },
   "840158dd-ea44-4a50-b5f5-d399894c155d": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
@@ -514,13 +521,6 @@
       "Ships in the Night"
     ],
     "price": 52.63
-  },
-  "66d8b976-073d-4784-9514-cfcf8b8294d2": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Miasmatic Grey"
-    ],
-    "price": 56.5
   },
   "48c17eb0-e972-4af0-b1e7-10a207a2ac66": {
     "title": "Fractal Horns of Inner Abysm",
