@@ -223,5 +223,14 @@
     "price": 64.0,
     "sold_at": "2026-12-15T23:16:24.128290+00:00",
     "sold_ts": 1797376584
+  },
+  "8291aa21-01f5-4d28-8043-e44673c4aad8": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Cursed Black"
+    ],
+    "price": 190.0,
+    "sold_at": "2026-12-16T01:57:29.003010+00:00",
+    "sold_ts": 1797386249
   }
 }

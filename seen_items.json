@@ -1,4 +1,11 @@
 {
+  "2140c0e1-4ea3-42e5-951f-19cea313c83a": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Cursed Black"
+    ],
+    "price": 175.0
+  },
   "873677ea-18df-46d2-84db-4b5186bd6443": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -1013,13 +1020,6 @@
       "Plushy Shag"
     ],
     "price": 210.0
-  },
-  "8291aa21-01f5-4d28-8043-e44673c4aad8": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Cursed Black"
-    ],
-    "price": 190.0
   },
   "cf2e7ada-5379-41a3-8a83-8b0a2f6b3452": {
     "title": "Fractal Horns of Inner Abysm",
