@@ -259,5 +259,32 @@
     "price": 163.16,
     "sold_at": "2026-12-16T02:53:28.257063+00:00",
     "sold_ts": 1797389608
+  },
+  "bb7d13b7-f3bd-4c66-877a-8abdbdd8d52b": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Ships in the Night"
+    ],
+    "price": 47.0,
+    "sold_at": "2026-12-16T02:57:20.184546+00:00",
+    "sold_ts": 1797389840
+  },
+  "e78b9220-0075-42ae-8c57-c27c7c9428d3": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Tnim S'nnam"
+    ],
+    "price": 42.4,
+    "sold_at": "2026-12-16T02:57:20.184546+00:00",
+    "sold_ts": 1797389840
+  },
+  "6091e870-8070-4c9e-9b31-226e1aee634f": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Diretide Orange"
+    ],
+    "price": 54.0,
+    "sold_at": "2026-12-16T02:57:20.184546+00:00",
+    "sold_ts": 1797389840
   }
 }
