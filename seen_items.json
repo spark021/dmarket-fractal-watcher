@@ -1,4 +1,11 @@
 {
+  "53abc585-1f23-4e4f-aa89-2097d6579814": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Creator's Light"
+    ],
+    "price": 160.0
+  },
   "2140c0e1-4ea3-42e5-951f-19cea313c83a": {
     "title": "Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -1020,13 +1027,6 @@
       "Plushy Shag"
     ],
     "price": 210.0
-  },
-  "cf2e7ada-5379-41a3-8a83-8b0a2f6b3452": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Creator's Light"
-    ],
-    "price": 190.0
   },
   "58238576-9387-458a-8658-ec008d5c297f": {
     "title": "Fractal Horns of Inner Abysm",

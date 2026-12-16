@@ -232,5 +232,14 @@
     "price": 190.0,
     "sold_at": "2026-12-16T01:57:29.003010+00:00",
     "sold_ts": 1797386249
+  },
+  "cf2e7ada-5379-41a3-8a83-8b0a2f6b3452": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Creator's Light"
+    ],
+    "price": 190.0,
+    "sold_at": "2026-12-16T01:58:24.446247+00:00",
+    "sold_ts": 1797386304
   }
 }
