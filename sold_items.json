@@ -646,5 +646,14 @@
     "price": 259.99,
     "sold_at": "2026-12-17T12:37:22.917186+00:00",
     "sold_ts": 1797511042
+  },
+  "bc17276b-2c14-4a20-b4d8-7d9e0837fefd": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Placid Blue"
+    ],
+    "price": 124.99,
+    "sold_at": "2026-12-17T12:38:27.724054+00:00",
+    "sold_ts": 1797511107
   }
 }
