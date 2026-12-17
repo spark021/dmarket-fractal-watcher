@@ -628,5 +628,23 @@
     "price": 50.0,
     "sold_at": "2026-12-17T10:43:23.692782+00:00",
     "sold_ts": 1797504203
+  },
+  "efc07c75-322a-4161-9f13-3079ad0e4760": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Summer Warmth"
+    ],
+    "price": 149.99,
+    "sold_at": "2026-12-17T12:37:22.917186+00:00",
+    "sold_ts": 1797511042
+  },
+  "98fb95e7-c536-4d1a-b0fb-122e333ba376": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Cursed Black"
+    ],
+    "price": 259.99,
+    "sold_at": "2026-12-17T12:37:22.917186+00:00",
+    "sold_ts": 1797511042
   }
 }

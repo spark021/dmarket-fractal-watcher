@@ -1,4 +1,18 @@
 {
+  "8118a13a-2c3e-4260-926a-a6e579160303": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Summer Warmth"
+    ],
+    "price": 139.99
+  },
+  "82cb0c52-29d8-44a8-89fd-3e4807e1f57e": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Cursed Black"
+    ],
+    "price": 229.99
+  },
   "b8f1b5fc-9f90-4b2b-9ffc-480a933d94cd": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -1324,13 +1338,6 @@
     ],
     "price": 124.99
   },
-  "efc07c75-322a-4161-9f13-3079ad0e4760": {
-    "title": "Exalted Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Summer Warmth"
-    ],
-    "price": 149.99
-  },
   "ad23beb0-7f4f-4af5-83a2-d4f1de34f23c": {
     "title": "Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -1351,13 +1358,6 @@
       "Dungeon Doom"
     ],
     "price": 72.99
-  },
-  "98fb95e7-c536-4d1a-b0fb-122e333ba376": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Cursed Black"
-    ],
-    "price": 259.99
   },
   "5694ea06-c7e4-45f9-bce8-4617a739da18": {
     "title": "Fractal Horns of Inner Abysm",
