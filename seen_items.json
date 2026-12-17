@@ -1,4 +1,16 @@
 {
+  "698bdd9e-e573-43eb-99a3-b62cca0b8c1e": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 42.62
+  },
+  "a6dff411-9e69-40bd-a0bc-e2afcc0b7d56": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Brusque Britches Beige"
+    ],
+    "price": 42.63
+  },
   "84e2b9eb-030c-4560-8e11-570138add367": {
     "title": "Autographed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -33,18 +45,6 @@
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
     "price": 22.81
-  },
-  "b86bb706-48c1-4357-a049-a9fd2dcbec44": {
-    "title": "Exalted Fractal Horns of Inner Abysm",
-    "prismatic_gems": [],
-    "price": 42.64
-  },
-  "8f6cdd1a-e638-4710-866b-ce3ce2c771fa": {
-    "title": "Exalted Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Brusque Britches Beige"
-    ],
-    "price": 42.65
   },
   "8bbbbc65-efcf-4195-b576-fb00b9f29de6": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
