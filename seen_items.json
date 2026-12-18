@@ -1,4 +1,11 @@
 {
+  "c189fc6c-a584-4ad6-bcb3-0a885c98b73d": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Purple"
+    ],
+    "price": 110.0
+  },
   "05960be8-b109-44e4-8ec8-547f2ffa493a": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -181,13 +188,6 @@
       "Sea Green"
     ],
     "price": 120.0
-  },
-  "dab6f12e-8301-4997-a62e-4affc981fc7d": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Purple"
-    ],
-    "price": 115.0
   },
   "2203a9da-c2e8-4962-b9b2-a67dcb133e37": {
     "title": "Corrupted Fractal Horns of Inner Abysm",
