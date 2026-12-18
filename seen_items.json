@@ -1,4 +1,23 @@
 {
+  "69bd032c-6cf7-443e-9d8b-baf6f2dd4bbe": {
+    "title": "Autographed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 24.37
+  },
+  "fdd22c2f-f0a3-47af-94e0-dc7a78ec5517": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Explosive Burst"
+    ],
+    "price": 55.0
+  },
+  "f728c012-169f-47b1-bdf4-15c6ba46cef3": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Rubiline"
+    ],
+    "price": 150.0
+  },
   "dd143c95-9d7f-47c5-8762-07be87751b24": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -20,11 +39,6 @@
     "title": "Autographed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
     "price": 24.38
-  },
-  "2d5ce2c1-391f-420f-8c97-69b197467c80": {
-    "title": "Autographed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [],
-    "price": 24.39
   },
   "44701302-823c-4113-b1c5-d5b11535d1a6": {
     "title": "Fractal Horns of Inner Abysm",
@@ -449,13 +463,6 @@
     "prismatic_gems": [],
     "price": 42.1
   },
-  "2fcb8c31-d00d-4a06-8733-5f75b3a2f544": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Explosive Burst"
-    ],
-    "price": 68.42
-  },
   "33a95c5d-047b-4cd0-8001-116d1ffba068": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -469,13 +476,6 @@
       "Dungeon Doom"
     ],
     "price": 68.42
-  },
-  "e53de6f9-4a09-4c41-9a97-f9ba695898c8": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Rubiline"
-    ],
-    "price": 168.42
   },
   "0589a4bd-44c8-466b-81cd-c3f15747264b": {
     "title": "Corrupted Fractal Horns of Inner Abysm",
