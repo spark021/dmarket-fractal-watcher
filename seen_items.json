@@ -1,4 +1,16 @@
 {
+  "7425a04e-1a00-4f50-ad86-4b8506c1a162": {
+    "title": "Autographed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 24.47
+  },
+  "2ce2eca7-2bbe-43f6-b0ce-e9c5189cf3f8": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Red"
+    ],
+    "price": 49.0
+  },
   "f0b00715-2deb-47a9-8ec2-afee061982ba": {
     "title": "Exalted Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -20,11 +32,6 @@
     "title": "Autographed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
     "price": 24.48
-  },
-  "97df9834-ad24-4971-b80d-0617c60702fd": {
-    "title": "Autographed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [],
-    "price": 24.49
   },
   "65d8bd72-97c4-4b39-98f0-5e3c34ba49b8": {
     "title": "Autographed Fractal Horns of Inner Abysm",
@@ -165,13 +172,6 @@
       "Plushy Shag"
     ],
     "price": 205.0
-  },
-  "1e5c7b64-4520-43b4-84c9-0ea4fb4a123c": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Red"
-    ],
-    "price": 50.05
   },
   "529286e4-d51a-4af2-96bf-2175474108a3": {
     "title": "Fractal Horns of Inner Abysm",
