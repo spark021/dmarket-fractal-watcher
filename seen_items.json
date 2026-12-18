@@ -1,4 +1,11 @@
 {
+  "14265fda-df5d-40a0-a648-2815a37535c8": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Sea Green"
+    ],
+    "price": 113.0
+  },
   "7745dc5c-5f63-45ac-985a-37a098dc70e0": {
     "title": "Fractal Horns of Inner Abysm",
     "prismatic_gems": [
@@ -181,13 +188,6 @@
       "Ships in the Night"
     ],
     "price": 50.0
-  },
-  "7c74bc55-8dbe-4816-89f5-3c208fae25ac": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Sea Green"
-    ],
-    "price": 120.0
   },
   "2203a9da-c2e8-4962-b9b2-a67dcb133e37": {
     "title": "Corrupted Fractal Horns of Inner Abysm",
