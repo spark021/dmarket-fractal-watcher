@@ -7,6 +7,8 @@ from pathlib import Path
 import time
 import requests
 
+from sale_status import is_confirmed_sale
+
 BOT_TOKEN = (
     os.getenv("BOT_TOKEN", "").strip()
     or os.getenv("NEW_BOT_TOKEN", "").strip()
@@ -293,7 +295,7 @@ def build_sold_chunks(sold: dict[str, dict]) -> list[str]:
     by_day: dict[int, list[tuple[int, str, str, float]]] = defaultdict(list)
 
     for _item_id, info in sold.items():
-        if not isinstance(info, dict):
+        if not isinstance(info, dict) or not is_confirmed_sale(info):
             continue
         ts = info.get("sold_ts")
         if not isinstance(ts, (int, float)):
@@ -427,84 +429,9 @@ def send_sold_to_chat(chat_id: str, sold: dict[str, dict]) -> None:
 
 
 def main() -> None:
-    if not BOT_TOKEN:
-        return
+    from telegram_dispatcher import main as dispatch_telegram_updates
 
-    offset = read_int(TG_OFFSET_FILE)
-    last_done_upd = read_int(LAST_UPD_FILE)
-
-    params: dict = {"timeout": 1, "allowed_updates": ["message"]}
-    if offset is not None:
-        params["offset"] = offset
-
-    resp = http_get_retry(
-        f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates",
-        params=params,
-        timeout=15,
-        retries=3,
-    )
-    if resp is None:
-        print("دریافت آپدیت‌های تلگرام در gem_list ناموفق بود؛ رد شدن از این چرخه.")
-        return
-
-    resp.raise_for_status()
-    updates = resp.json().get("result") or []
-    if not updates:
-        return
-
-    now_ts = int(time.time())
-    new_updates = []
-    max_id = last_done_upd or 0
-
-    for u in updates:
-        if not isinstance(u, dict):
-            continue
-        uid = u.get("update_id")
-        if isinstance(uid, int) and uid > max_id:
-            max_id = uid
-
-        msg = u.get("message")
-        if not isinstance(msg, dict):
-            continue
-
-        msg_date = msg.get("date")
-        if isinstance(msg_date, int) and (now_ts - msg_date) > MAX_CMD_AGE_SEC:
-            continue
-
-        if isinstance(uid, int) and last_done_upd is not None and uid <= last_done_upd:
-            continue
-
-        new_updates.append(u)
-
-    if max_id > 0:
-        write_int(TG_OFFSET_FILE, max_id + 1)
-        write_int(LAST_UPD_FILE, max_id)
-
-    if not new_updates:
-        return
-
-    state = load_json_dict(STATE_FILE)
-    blocked = load_json_dict(BLOCKED_FILE)
-    sold = load_json_dict(SOLD_FILE)
-
-    for upd in new_updates:
-        msg = upd.get("message")
-        if not isinstance(msg, dict):
-            continue
-        raw_txt = str(msg.get("text") or "").strip()
-        low_txt = raw_txt.lower()
-        chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
-        if not chat_id or not raw_txt:
-            continue
-
-        if low_txt in ("/list", "/start", "لیست"):
-            send_list_to_chat(chat_id, build_grouped_gem_list(state, blocked))
-        elif low_txt in ("/sold", "فروش رفته", "فروش‌رفته"):
-            send_sold_to_chat(chat_id, sold)
-        elif low_txt.startswith("/block"):
-            send_message(chat_id, handle_block_command(raw_txt, state, blocked))
-        elif low_txt.startswith("/unblock"):
-            send_message(chat_id, handle_unblock_command(raw_txt, blocked))
+    dispatch_telegram_updates()
 
 
 if __name__ == "__main__":

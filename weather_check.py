@@ -1,32 +1,19 @@
-import hashlib
-import hmac
 import html
 import json
 import os
-from pathlib import Path
 import time
 import requests
 
-try:
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    from cryptography.hazmat.primitives import serialization
-    HAS_CRYPTO = True
-except Exception:
-    HAS_CRYPTO = False
+from dmarket_signing import sign_dmarket_request
 
 BOT_TOKEN = (
     os.getenv("BOT_TOKEN", "").strip()
     or os.getenv("NEW_BOT_TOKEN", "").strip()
     or os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 )
-DMARKET_PUBLIC_KEY = os.getenv("DMARKET_PUBLIC_KEY", "").strip()
-DMARKET_PRIVATE_KEY = os.getenv("DMARKET_PRIVATE_KEY", "").strip()
 DMARKET_API_URL = os.getenv("DMARKET_API_URL", "https://api.dmarket.com").strip().rstrip("/")
 GAME_ID = os.getenv("GAME_ID", "9a92").strip()
 
-WEATHER_OFFSET_FILE = Path("weather_tg_offset.txt")
-WEATHER_LAST_UPD_FILE = Path("weather_last_update_id.txt")
-MAX_CMD_AGE_SEC = 1800
 FEE_RATE = 0.05  # ۵ درصد کارمزد فروش در DMarket
 
 WEATHER_ITEMS = [
@@ -86,68 +73,6 @@ def http_post_retry(
                 return None
             time.sleep(1.5 * (attempt + 1))
     return None
-
-
-def _sign_ed25519(private_key_str: str, message: bytes) -> str | None:
-    if not HAS_CRYPTO or not private_key_str:
-        return None
-    try:
-        if "BEGIN" in private_key_str:
-            key = serialization.load_pem_private_key(private_key_str.encode("utf-8"), password=None)
-            if isinstance(key, Ed25519PrivateKey):
-                return key.sign(message).hex()
-        raw = bytes.fromhex(private_key_str)
-        if len(raw) == 64:
-            raw = raw[:32]
-        if len(raw) == 32:
-            key = Ed25519PrivateKey.from_private_bytes(raw)
-            return key.sign(message).hex()
-    except Exception:
-        return None
-    return None
-
-
-def sign_dmarket_request(
-    method: str,
-    decoded_path_and_query: str,
-    body: str = "",
-    is_json: bool = False,
-) -> dict[str, str]:
-    timestamp = str(int(time.time()))
-    string_to_sign = f"{method.upper()}{decoded_path_and_query}{body}{timestamp}"
-    headers: dict[str, str] = {"Accept": "application/json"}
-    if is_json:
-        headers["Content-Type"] = "application/json"
-
-    if DMARKET_PUBLIC_KEY and DMARKET_PRIVATE_KEY:
-        ed_sig = _sign_ed25519(DMARKET_PRIVATE_KEY, string_to_sign.encode("utf-8"))
-        if ed_sig:
-            headers.update({
-                "X-Api-Key": DMARKET_PUBLIC_KEY,
-                "X-Sign-Date": timestamp,
-                "X-Request-Sign": f"dmar ed25519 {ed_sig}",
-            })
-            return headers
-
-        try:
-            key_bytes = bytes.fromhex(DMARKET_PRIVATE_KEY)
-        except ValueError:
-            key_bytes = DMARKET_PRIVATE_KEY.encode("utf-8")
-
-        signature = hmac.new(
-            key_bytes,
-            string_to_sign.encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
-        headers.update({
-            "X-Api-Key": DMARKET_PUBLIC_KEY,
-            "X-Sign-Date": timestamp,
-            "X-Request-Sign": f"dmar {signature}",
-        })
-    elif DMARKET_PUBLIC_KEY:
-        headers["X-Api-Key"] = DMARKET_PUBLIC_KEY
-
-    return headers
 
 
 def cents_to_usd(raw_val: object) -> float | None:
@@ -328,10 +253,14 @@ def fetch_all_highest_targets(titles: list[str]) -> dict[str, float | None]:
             for row in data.get("aggregatedPrices") or []:
                 if not isinstance(row, dict):
                     continue
-                t_name = str(row.get("title") or "").strip()
+                t_name = " ".join(str(row.get("title") or "").split()).casefold()
                 best_order = cents_to_usd(row.get("orderBestPrice"))
-                if t_name in result and best_order is not None:
-                    result[t_name] = best_order
+                matched_title = next(
+                    (title for title in result if " ".join(title.split()).casefold() == t_name),
+                    None,
+                )
+                if matched_title is not None and best_order is not None:
+                    result[matched_title] = best_order
     except Exception as err:
         print(f"خطا در aggregated-prices: {err}")
 
@@ -454,84 +383,10 @@ def send_message(chat_id: str, text: str) -> None:
         r.raise_for_status()
 
 
-def read_int(path: Path) -> int | None:
-    if not path.exists():
-        return None
-    try:
-        s = path.read_text(encoding="utf-8").strip()
-        return int(s) if s else None
-    except Exception:
-        return None
-
-
-def write_int(path: Path, val: int) -> None:
-    path.write_text(f"{val}\n", encoding="utf-8")
-
-
 def main() -> None:
-    if not BOT_TOKEN:
-        return
+    from telegram_dispatcher import main as dispatch_telegram_updates
 
-    offset = read_int(WEATHER_OFFSET_FILE)
-    last_done = read_int(WEATHER_LAST_UPD_FILE)
-
-    params: dict = {"timeout": 1, "allowed_updates": ["message"]}
-    if offset is not None:
-        params["offset"] = offset
-
-    resp = http_get_retry(
-        f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates",
-        params=params,
-        timeout=15,
-        retries=3,
-    )
-    if resp is None:
-        print("دریافت آپدیت‌های تلگرام در weather_check ناموفق بود؛ رد شدن از این چرخه.")
-        return
-
-    resp.raise_for_status()
-    updates = resp.json().get("result") or []
-    if not updates:
-        return
-
-    now_ts = int(time.time())
-    max_id = last_done or 0
-    should_run = False
-    target_chats: list[str] = []
-
-    for u in updates:
-        if not isinstance(u, dict):
-            continue
-        uid = u.get("update_id")
-        if isinstance(uid, int) and uid > max_id:
-            max_id = uid
-
-        msg = u.get("message")
-        if not isinstance(msg, dict):
-            continue
-
-        msg_date = msg.get("date")
-        if isinstance(msg_date, int) and (now_ts - msg_date) > MAX_CMD_AGE_SEC:
-            continue
-
-        if isinstance(uid, int) and last_done is not None and uid <= last_done:
-            continue
-
-        txt = str(msg.get("text") or "").strip().lower()
-        chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
-        if txt in ("/weather", "weather") and chat_id:
-            should_run = True
-            if chat_id not in target_chats:
-                target_chats.append(chat_id)
-
-    if max_id > 0:
-        write_int(WEATHER_OFFSET_FILE, max_id + 1)
-        write_int(WEATHER_LAST_UPD_FILE, max_id)
-
-    if should_run and target_chats:
-        report = build_weather_report()
-        for cid in target_chats:
-            send_message(cid, report)
+    dispatch_telegram_updates()
 
 
 if __name__ == "__main__":

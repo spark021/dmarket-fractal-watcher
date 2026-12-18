@@ -1,34 +1,23 @@
-import hashlib
-import hmac
 import html
 import json
+import math
 import os
-from pathlib import Path
 import time
 import requests
 
-try:
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    from cryptography.hazmat.primitives import serialization
-    HAS_CRYPTO = True
-except Exception:
-    HAS_CRYPTO = False
+from dmarket_signing import sign_dmarket_request
 
 BOT_TOKEN = (
     os.getenv("BOT_TOKEN", "").strip()
     or os.getenv("NEW_BOT_TOKEN", "").strip()
     or os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 )
-DMARKET_PUBLIC_KEY = os.getenv("DMARKET_PUBLIC_KEY", "").strip()
-DMARKET_PRIVATE_KEY = os.getenv("DMARKET_PRIVATE_KEY", "").strip()
 DMARKET_API_URL = os.getenv("DMARKET_API_URL", "https://api.dmarket.com").strip().rstrip("/")
 GAME_ID = os.getenv("GAME_ID", "9a92").strip()
 
-ARCANA_OFFSET_FILE = Path("arcana_tg_offset.txt")
-ARCANA_LAST_UPD_FILE = Path("arcana_last_update_id.txt")
-MAX_CMD_AGE_SEC = 7200  # ۲ ساعت برای پوشش تاخیر اجرای خودکار
 FEE_RATE = 0.05  # ۵ درصد کارمزد فروش در DMarket
-MIN_VALID_ARCANA_PRICE = 5.0  # حداقل قیمت منطقی برای جلوگیری از آفرهای پرت یا نامعتبر
+MIN_VALID_ARCANA_PRICE = 5.0
+ARCANA_PRICE_OUTLIER_Z = 3.5
 
 ARCANA_ITEMS = [
     "Fractal Horns of Inner Abysm",
@@ -107,68 +96,6 @@ def http_post_retry(
     return None
 
 
-def _sign_ed25519(private_key_str: str, message: bytes) -> str | None:
-    if not HAS_CRYPTO or not private_key_str:
-        return None
-    try:
-        if "BEGIN" in private_key_str:
-            key = serialization.load_pem_private_key(private_key_str.encode("utf-8"), password=None)
-            if isinstance(key, Ed25519PrivateKey):
-                return key.sign(message).hex()
-        raw = bytes.fromhex(private_key_str)
-        if len(raw) == 64:
-            raw = raw[:32]
-        if len(raw) == 32:
-            key = Ed25519PrivateKey.from_private_bytes(raw)
-            return key.sign(message).hex()
-    except Exception:
-        return None
-    return None
-
-
-def sign_dmarket_request(
-    method: str,
-    decoded_path_and_query: str,
-    body: str = "",
-    is_json: bool = False,
-) -> dict[str, str]:
-    timestamp = str(int(time.time()))
-    string_to_sign = f"{method.upper()}{decoded_path_and_query}{body}{timestamp}"
-    headers: dict[str, str] = {"Accept": "application/json"}
-    if is_json:
-        headers["Content-Type"] = "application/json"
-
-    if DMARKET_PUBLIC_KEY and DMARKET_PRIVATE_KEY:
-        ed_sig = _sign_ed25519(DMARKET_PRIVATE_KEY, string_to_sign.encode("utf-8"))
-        if ed_sig:
-            headers.update({
-                "X-Api-Key": DMARKET_PUBLIC_KEY,
-                "X-Sign-Date": timestamp,
-                "X-Request-Sign": f"dmar ed25519 {ed_sig}",
-            })
-            return headers
-
-        try:
-            key_bytes = bytes.fromhex(DMARKET_PRIVATE_KEY)
-        except ValueError:
-            key_bytes = DMARKET_PRIVATE_KEY.encode("utf-8")
-
-        signature = hmac.new(
-            key_bytes,
-            string_to_sign.encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
-        headers.update({
-            "X-Api-Key": DMARKET_PUBLIC_KEY,
-            "X-Sign-Date": timestamp,
-            "X-Request-Sign": f"dmar {signature}",
-        })
-    elif DMARKET_PUBLIC_KEY:
-        headers["X-Api-Key"] = DMARKET_PUBLIC_KEY
-
-    return headers
-
-
 def cents_to_usd(raw_val: object) -> float | None:
     if raw_val is None:
         return None
@@ -202,7 +129,13 @@ def parse_offer_price_usd(obj: dict) -> float | None:
 
     raw_price = obj.get("price")
     if isinstance(raw_price, dict):
-        val = raw_price.get("USD") or raw_price.get("amount") or raw_price.get("Amount")
+        val = (
+            raw_price.get("USD")
+            or raw_price.get("usd")
+            or raw_price.get("amount")
+            or raw_price.get("Amount")
+            or raw_price.get("value")
+        )
         if val is not None:
             try:
                 f = float(val)
@@ -226,27 +159,101 @@ def is_trade_locked(obj: dict) -> bool:
     dota2 = obj.get("dota2") if isinstance(obj.get("dota2"), dict) else {}
 
     for container in (attrs, extra, dota2, obj):
-        if "tradable" in container and isinstance(container["tradable"], bool):
-            return not container["tradable"]
-        if "isTradable" in container and isinstance(container["isTradable"], bool):
-            return not container["isTradable"]
+        for key in ("tradable", "isTradable"):
+            value = container.get(key)
+            if isinstance(value, bool):
+                return not value
+            if isinstance(value, int) and value in (0, 1):
+                return value == 0
+            if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+                return value.strip().lower() == "false"
+        for key in ("isTradeLocked", "tradeLocked"):
+            value = container.get(key)
+            if isinstance(value, bool) and value:
+                return True
+            if isinstance(value, str) and value.strip().lower() in ("true", "locked"):
+                return True
 
     for container in (attrs, extra, dota2, obj):
         for k in ("tradeLockDuration", "tradeLock", "tradeLockDays"):
-            if k in container and container[k] is not None:
-                v = container[k]
-                if isinstance(v, (int, float)) and v > 0:
+            value = container.get(k)
+            if isinstance(value, dict):
+                if value.get("isLocked") is True or value.get("locked") is True:
                     return True
-                if isinstance(v, str) and v.strip() not in ("", "0", "0s", "null", "None", "false", "False"):
+                value = next(
+                    (value[name] for name in ("duration", "days", "seconds", "value") if name in value),
+                    None,
+                )
+            if isinstance(value, (int, float)) and value > 0:
+                return True
+            if isinstance(value, str):
+                normalized = value.strip().lower()
+                if normalized in ("true", "locked"):
                     return True
+                try:
+                    if float(normalized.rstrip("s")) > 0:
+                        return True
+                except ValueError:
+                    numeric_prefix = normalized.split(" ", 1)[0].rstrip("d")
+                    try:
+                        if float(numeric_prefix) > 0:
+                            return True
+                    except ValueError:
+                        continue
 
     return False
 
 
-def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
-    min_locked: float | None = None
-    min_unlocked: float | None = None
+def _normalized_title(value: object) -> str:
+    return " ".join(str(value or "").split()).casefold()
 
+
+def is_matching_arcana_offer(obj: dict, title: str) -> bool:
+    offer_title = obj.get("title") or obj.get("name")
+    return bool(offer_title) and _normalized_title(offer_title) == _normalized_title(title)
+
+
+def filter_low_price_outliers(prices: list[float]) -> list[float]:
+    if len(prices) < 4:
+        return prices
+
+    log_prices = sorted(math.log(price) for price in prices if price > 0)
+    if len(log_prices) < 4:
+        return prices
+
+    def median(values: list[float]) -> float:
+        middle = len(values) // 2
+        if len(values) % 2:
+            return values[middle]
+        return (values[middle - 1] + values[middle]) / 2
+
+    center = median(log_prices)
+    deviations = [abs(value - center) for value in log_prices]
+    mad = median(sorted(deviations))
+    if mad == 0:
+        lower_bound = center
+    else:
+        lower_bound = center - ARCANA_PRICE_OUTLIER_Z * mad / 0.6745
+    return [price for price in prices if price > 0 and math.log(price) >= lower_bound]
+
+
+def _minimum_prices(offers: list, title: str) -> tuple[float | None, float | None]:
+    by_lock_status: dict[bool, list[float]] = {True: [], False: []}
+    for obj in offers:
+        if not isinstance(obj, dict) or not is_matching_arcana_offer(obj, title):
+            continue
+        price = parse_offer_price_usd(obj)
+        if price is not None and price >= MIN_VALID_ARCANA_PRICE:
+            by_lock_status[is_trade_locked(obj)].append(price)
+
+    minima: dict[bool, float | None] = {}
+    for locked, prices in by_lock_status.items():
+        filtered_prices = filter_low_price_outliers(prices)
+        minima[locked] = min(filtered_prices) if filtered_prices else None
+    return minima[True], minima[False]
+
+
+def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
     decoded_v2 = (
         f"/marketplace-api/v2/offers"
         f"?gameId={GAME_ID}"
@@ -267,23 +274,11 @@ def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
         resp = http_get_retry(encoded_v2, headers=sign_dmarket_request("GET", decoded_v2), timeout=20)
         if resp is not None and resp.ok:
             data = resp.json() or {}
-            for obj in data.get("items") or []:
-                if not isinstance(obj, dict):
-                    continue
-                price = parse_offer_price_usd(obj)
-                if price is None or price < MIN_VALID_ARCANA_PRICE:
-                    continue
-                if is_trade_locked(obj):
-                    if min_locked is None or price < min_locked:
-                        min_locked = price
-                else:
-                    if min_unlocked is None or price < min_unlocked:
-                        min_unlocked = price
+            min_locked, min_unlocked = _minimum_prices(data.get("items") or [], title)
+            if min_locked is not None or min_unlocked is not None:
+                return min_locked, min_unlocked
     except Exception as err:
         print(f"خطا در v2/offers برای {title}: {err}")
-
-    if min_locked is not None or min_unlocked is not None:
-        return min_locked, min_unlocked
 
     encoded_title = requests.utils.quote(title)
     path_v1 = (
@@ -304,22 +299,11 @@ def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
         if resp is not None and resp.ok:
             data = resp.json() or {}
             offers = data.get("offers") or data.get("objects") or data.get("items") or []
-            for obj in offers:
-                if not isinstance(obj, dict):
-                    continue
-                price = parse_offer_price_usd(obj)
-                if price is None or price < MIN_VALID_ARCANA_PRICE:
-                    continue
-                if is_trade_locked(obj):
-                    if min_locked is None or price < min_locked:
-                        min_locked = price
-                else:
-                    if min_unlocked is None or price < min_unlocked:
-                        min_unlocked = price
+            return _minimum_prices(offers, title)
     except Exception as err:
         print(f"خطا در market/items/v2 برای {title}: {err}")
 
-    return min_locked, min_unlocked
+    return None, None
 
 
 def fetch_all_highest_targets(titles: list[str]) -> dict[str, float | None]:
@@ -347,10 +331,14 @@ def fetch_all_highest_targets(titles: list[str]) -> dict[str, float | None]:
             for row in data.get("aggregatedPrices") or []:
                 if not isinstance(row, dict):
                     continue
-                t_name = str(row.get("title") or "").strip()
+                t_name = _normalized_title(row.get("title"))
                 best_order = cents_to_usd(row.get("orderBestPrice"))
-                if t_name in result and best_order is not None and best_order >= MIN_VALID_ARCANA_PRICE:
-                    result[t_name] = best_order
+                matched_title = next(
+                    (title for title in result if _normalized_title(title) == t_name),
+                    None,
+                )
+                if matched_title is not None and best_order is not None and best_order >= MIN_VALID_ARCANA_PRICE:
+                    result[matched_title] = best_order
     except Exception as err:
         print(f"خطا در aggregated-prices: {err}")
 
@@ -472,84 +460,10 @@ def send_message(chat_id: str, text: str) -> None:
         r.raise_for_status()
 
 
-def read_int(path: Path) -> int | None:
-    if not path.exists():
-        return None
-    try:
-        s = path.read_text(encoding="utf-8").strip()
-        return int(s) if s else None
-    except Exception:
-        return None
-
-
-def write_int(path: Path, val: int) -> None:
-    path.write_text(f"{val}\n", encoding="utf-8")
-
-
 def main() -> None:
-    if not BOT_TOKEN:
-        return
+    from telegram_dispatcher import main as dispatch_telegram_updates
 
-    offset = read_int(ARCANA_OFFSET_FILE)
-    last_done = read_int(ARCANA_LAST_UPD_FILE)
-
-    params: dict = {"timeout": 1, "allowed_updates": ["message"]}
-    if offset is not None:
-        params["offset"] = offset
-
-    resp = http_get_retry(
-        f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates",
-        params=params,
-        timeout=15,
-        retries=3,
-    )
-    if resp is None:
-        print("دریافت آپدیت‌های تلگرام در arcana_check ناموفق بود؛ رد شدن از این چرخه.")
-        return
-
-    resp.raise_for_status()
-    updates = resp.json().get("result") or []
-    if not updates:
-        return
-
-    now_ts = int(time.time())
-    max_id = last_done or 0
-    should_run = False
-    target_chats: list[str] = []
-
-    for u in updates:
-        if not isinstance(u, dict):
-            continue
-        uid = u.get("update_id")
-        if isinstance(uid, int) and uid > max_id:
-            max_id = uid
-
-        msg = u.get("message")
-        if not isinstance(msg, dict):
-            continue
-
-        msg_date = msg.get("date")
-        if isinstance(msg_date, int) and (now_ts - msg_date) > MAX_CMD_AGE_SEC:
-            continue
-
-        if isinstance(uid, int) and last_done is not None and uid <= last_done:
-            continue
-
-        txt = str(msg.get("text") or "").strip().lower()
-        chat_id = str(((msg.get("chat") or {}).get("id")) or "").strip()
-        if txt in ("/arcana", "arcana") and chat_id:
-            should_run = True
-            if chat_id not in target_chats:
-                target_chats.append(chat_id)
-
-    if max_id > 0:
-        write_int(ARCANA_OFFSET_FILE, max_id + 1)
-        write_int(ARCANA_LAST_UPD_FILE, max_id)
-
-    if should_run and target_chats:
-        report = build_arcana_report()
-        for cid in target_chats:
-            send_message(cid, report)
+    dispatch_telegram_updates()
 
 
 if __name__ == "__main__":

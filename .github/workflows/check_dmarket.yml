@@ -10,6 +10,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: dmarket-check
+  cancel-in-progress: false
+
 jobs:
   run-check:
     runs-on: ubuntu-latest
@@ -25,7 +29,7 @@ jobs:
       - name: Install dependencies
         run: pip install requests cryptography
 
-      - name: Run watcher and gem_list
+      - name: Run watcher and Telegram command dispatcher
         env:
           BOT_TOKEN: ${{ secrets.NEW_BOT_TOKEN }}
           CHAT_IDS: ${{ secrets.NEW_CHAT_IDS }}
@@ -33,9 +37,7 @@ jobs:
           DMARKET_PRIVATE_KEY: ${{ secrets.DMARKET_PRIVATE_KEY }}
         run: |
           python watcher.py
-          python gem_list.py
-          python weather_check.py
-          python arcana_check.py
+          python telegram_dispatcher.py
 
       - name: Commit updated state
         run: |
