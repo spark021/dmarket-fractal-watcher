@@ -1,4 +1,16 @@
 {
+  "79b7837c-3d37-47b3-998e-ec09f8d46734": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [],
+    "price": 23.18
+  },
+  "1758945b-2c86-47a3-bbf3-e0835ebbbc50": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Explosive Burst"
+    ],
+    "price": 37.0
+  },
   "120c324c-2cb8-4aeb-bc62-832de3d41261": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -163,11 +175,6 @@
       "Gold"
     ],
     "price": 91.0
-  },
-  "b4f9d5dc-8303-42e9-9b63-3081d3f7bf02": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [],
-    "price": 23.19
   },
   "14265fda-df5d-40a0-a648-2815a37535c8": {
     "title": "Fractal Horns of Inner Abysm",
@@ -779,13 +786,6 @@
       "Dungeon Doom"
     ],
     "price": 69.79
-  },
-  "432985ef-47e4-4b64-a8d6-3cee7fad41a6": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Explosive Burst"
-    ],
-    "price": 38.0
   },
   "182bf670-bda8-43d0-8f54-a08a1ed52d8d": {
     "title": "Fractal Horns of Inner Abysm",
