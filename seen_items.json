@@ -1,4 +1,11 @@
 {
+  "afc8b90f-8c3d-41b7-bf0d-2d8c5f733b93": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Ships in the Night"
+    ],
+    "price": 49.42
+  },
   "311113af-1044-493f-8052-135e5a622a2c": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -42,13 +49,6 @@
       "Dredge Earth"
     ],
     "price": 34.01
-  },
-  "a71a611c-99ae-4de2-a4f1-acd99583eb95": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Ships in the Night"
-    ],
-    "price": 46.42
   },
   "d35c6b48-73c6-4766-a816-f62de322c140": {
     "title": "Fractal Horns of Inner Abysm",
