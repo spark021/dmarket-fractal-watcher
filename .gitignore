@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+logs/
+latest_output.txt
+last_scan_output.txt

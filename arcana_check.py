@@ -3,9 +3,11 @@ import json
 import math
 import os
 import time
+from decimal import Decimal, ROUND_HALF_UP
 import requests
 
 from dmarket_signing import sign_dmarket_request
+from output_logger import record_output
 
 BOT_TOKEN = (
     os.getenv("BOT_TOKEN", "").strip()
@@ -18,6 +20,9 @@ GAME_ID = os.getenv("GAME_ID", "9a92").strip()
 FEE_RATE = 0.05  # ۵ درصد کارمزد فروش در DMarket
 MIN_VALID_ARCANA_PRICE = 5.0
 ARCANA_PRICE_OUTLIER_Z = 3.5
+ARCANA_MARKET_PAGE_SIZE = 100
+ARCANA_MAX_MARKET_PAGES = 100
+ARCANA_MARKET_PAGE_DELAY_SEC = 0.25
 
 ARCANA_ITEMS = [
     "Fractal Horns of Inner Abysm",
@@ -254,56 +259,59 @@ def _minimum_prices(offers: list, title: str) -> tuple[float | None, float | Non
 
 
 def fetch_lowest_sell_prices(title: str) -> tuple[float | None, float | None]:
-    decoded_v2 = (
-        f"/marketplace-api/v2/offers"
-        f"?gameId={GAME_ID}"
-        f"&title={title}"
-        f"&orderBy=price"
-        f"&orderDir=asc"
-        f"&limit=100"
-    )
-    encoded_v2 = (
-        f"{DMARKET_API_URL}/marketplace-api/v2/offers"
-        f"?gameId={GAME_ID}"
-        f"&title={requests.utils.quote(title)}"
-        f"&orderBy=price"
-        f"&orderDir=asc"
-        f"&limit=100"
-    )
-    try:
-        resp = http_get_retry(encoded_v2, headers=sign_dmarket_request("GET", decoded_v2), timeout=20)
-        if resp is not None and resp.ok:
-            data = resp.json() or {}
-            min_locked, min_unlocked = _minimum_prices(data.get("items") or [], title)
-            if min_locked is not None or min_unlocked is not None:
-                return min_locked, min_unlocked
-    except Exception as err:
-        print(f"خطا در v2/offers برای {title}: {err}")
+    by_lock_status: dict[bool, list[float]] = {True: [], False: []}
+    page_token = ""
+    seen_tokens: set[str] = set()
 
-    encoded_title = requests.utils.quote(title)
-    path_v1 = (
-        f"/exchange/v1/market/items/v2"
-        f"?title={encoded_title}"
-        f"&orderBy=price&orderDir=asc"
-        f"&isLoggedIn=false"
-        f"&gameId={GAME_ID}"
-        f"&pageSize=100"
-        f"&side=market&currency=USD&platform=browser"
-    )
-    try:
-        resp = http_get_retry(
-            f"{DMARKET_API_URL}{path_v1}",
-            headers=sign_dmarket_request("GET", path_v1),
-            timeout=20,
+    for _ in range(ARCANA_MAX_MARKET_PAGES):
+        path_and_query = (
+            "/exchange/v1/market/items/v2"
+            f"?title={requests.utils.quote(title, safe='')}"
+            "&orderBy=price&orderDir=asc"
+            "&isLoggedIn=false"
+            f"&gameId={GAME_ID}"
+            f"&pageSize={ARCANA_MARKET_PAGE_SIZE}"
+            "&side=market&currency=USD&platform=browser"
+            f"&pageToken={requests.utils.quote(page_token, safe='')}"
         )
-        if resp is not None and resp.ok:
-            data = resp.json() or {}
+        try:
+            response = http_get_retry(
+                f"{DMARKET_API_URL}{path_and_query}",
+                headers=sign_dmarket_request("GET", path_and_query),
+                timeout=20,
+            )
+            if response is None:
+                break
+            response.raise_for_status()
+            data = response.json() or {}
+            if not isinstance(data, dict):
+                print(f"Invalid DMarket offer response for {title}.")
+                break
             offers = data.get("offers") or data.get("objects") or data.get("items") or []
-            return _minimum_prices(offers, title)
-    except Exception as err:
-        print(f"خطا در market/items/v2 برای {title}: {err}")
+            if not isinstance(offers, list) or not offers:
+                break
 
-    return None, None
+            for offer in offers:
+                if not isinstance(offer, dict) or not is_matching_arcana_offer(offer, title):
+                    continue
+                price = parse_offer_price_usd(offer)
+                if price is not None and price >= MIN_VALID_ARCANA_PRICE:
+                    by_lock_status[is_trade_locked(offer)].append(price)
+
+            next_token = str(data.get("pageToken") or "").strip()
+            if not next_token or next_token == page_token or next_token in seen_tokens:
+                break
+            seen_tokens.add(next_token)
+            page_token = next_token
+            time.sleep(ARCANA_MARKET_PAGE_DELAY_SEC)
+        except (requests.RequestException, ValueError, TypeError, AttributeError) as err:
+            print(f"Failed to fetch/process offers for {title}: {err}")
+            break
+
+    return (
+        min(filter_low_price_outliers(by_lock_status[True])) if by_lock_status[True] else None,
+        min(filter_low_price_outliers(by_lock_status[False])) if by_lock_status[False] else None,
+    )
 
 
 def fetch_all_highest_targets(titles: list[str]) -> dict[str, float | None]:
@@ -365,13 +373,29 @@ def fetch_all_highest_targets(titles: list[str]) -> dict[str, float | None]:
     return result
 
 
-def calc_profit(target_price: float | None, sell_price: float | None) -> tuple[float | None, float | None]:
-    if target_price is None or sell_price is None or target_price <= 0:
+def calc_profit(
+    target_price: float | None,
+    listing_price: float | None,
+) -> tuple[float | None, float | None]:
+    if (
+        target_price is None
+        or listing_price is None
+        or target_price <= 0
+        or listing_price <= 0
+    ):
         return None, None
-    net_payout = sell_price * (1.0 - FEE_RATE)
-    profit_usd = round(net_payout - target_price, 2)
-    profit_pct = round(((net_payout - target_price) / target_price) * 100.0, 2)
-    return profit_usd, profit_pct
+    cents = Decimal("0.01")
+    net_payout = (
+        Decimal(str(target_price)) * (Decimal("1") - Decimal(str(FEE_RATE)))
+    ).quantize(cents, rounding=ROUND_HALF_UP)
+    profit_usd = (net_payout - Decimal(str(listing_price))).quantize(
+        cents,
+        rounding=ROUND_HALF_UP,
+    )
+    profit_pct = (
+        profit_usd / Decimal(str(listing_price)) * Decimal("100")
+    ).quantize(cents, rounding=ROUND_HALF_UP)
+    return float(profit_usd), float(profit_pct)
 
 
 def fmt_usd_signed(val: float | None) -> str:
@@ -424,7 +448,8 @@ def build_arcana_report() -> str:
     rows.sort(key=sort_key_desc, reverse=True)
 
     lines = [
-        "⚔️ <b>بررسی Arcanaها (از گران‌ترین به ارزان‌ترین | کارمزد ۵٪)</b>",
+        "⚔️ <b>بررسی Arcanaها (خرید از Listing و فروش به Target)</b>",
+        "ℹ️ سود خالص = Target × ۹۵٪ − قیمت Listing؛ درصد سود نسبت به قیمت خرید است.",
         "━━━━━━━━━━━━━━",
     ]
 
@@ -443,7 +468,8 @@ def build_arcana_report() -> str:
     return "\n".join(lines)
 
 
-def send_message(chat_id: str, text: str) -> None:
+def send_message(chat_id: str, text: str, command: str = "/arcana") -> None:
+    record_output(command, text)
     if not BOT_TOKEN:
         return
     r = http_post_retry(
@@ -455,6 +481,7 @@ def send_message(chat_id: str, text: str) -> None:
             "disable_web_page_preview": True,
         },
         timeout=20,
+        retries=1,
     )
     if r is not None:
         r.raise_for_status()

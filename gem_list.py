@@ -7,7 +7,8 @@ from pathlib import Path
 import time
 import requests
 
-from sale_status import is_confirmed_sale
+from output_logger import record_output
+from sale_status import is_confirmed_sale, sale_timestamp
 
 BOT_TOKEN = (
     os.getenv("BOT_TOKEN", "").strip()
@@ -188,7 +189,8 @@ def write_int(path: Path, val: int) -> None:
     path.write_text(f"{val}\n", encoding="utf-8")
 
 
-def send_message(chat_id: str, text: str) -> None:
+def send_message(chat_id: str, text: str, command: str = "telegram") -> None:
+    record_output(command, text)
     if not BOT_TOKEN:
         return
     r = http_post_retry(
@@ -200,7 +202,7 @@ def send_message(chat_id: str, text: str) -> None:
             "disable_web_page_preview": True,
         },
         timeout=15,
-        retries=3,
+        retries=1,
     )
     if r is not None and not r.ok:
         r.raise_for_status()
@@ -297,38 +299,30 @@ def build_sold_chunks(sold: dict[str, dict]) -> list[str]:
     for _item_id, info in sold.items():
         if not isinstance(info, dict) or not is_confirmed_sale(info):
             continue
-        ts = info.get("sold_ts")
-        if not isinstance(ts, (int, float)):
-            iso_str = str(info.get("sold_at") or "")
-            try:
-                ts = int(datetime.fromisoformat(iso_str).timestamp())
-            except Exception:
-                continue
+        ts = sale_timestamp(info)
+        if ts is None:
+            continue
         ts_int = int(ts)
         if ts_int < seven_days_ago:
             continue
 
         gems = clean_prismatic_list(info.get("prismatic_gems") or [])
-        if not gems or any(g.lower() in EXCLUDED_GEMS for g in gems):
-            continue
 
         price_raw = info.get("price")
-        if price_raw is None:
-            continue
         try:
-            price_val = round(float(price_raw), 2)
+            price_val = round(float(price_raw), 2) if price_raw is not None else None
         except (ValueError, TypeError):
-            continue
+            price_val = None
 
-        title = str(info.get("title") or "Fractal Horns of Inner Abysm").strip()
-        gems_txt = " / ".join(gems)
+        title = str(info.get("title") or "آیتم DMarket").strip()
+        item_label = " / ".join(gems) if gems else title
         days_ago = max(0, int((now_ts - ts_int) // 86400))
-        by_day[days_ago].append((ts_int, title, gems_txt, price_val))
+        by_day[days_ago].append((ts_int, title, item_label, price_val))
 
     if not by_day:
-        return ["📭 در ۷ روز گذشته هیچ آیتم Prismatic Gem فروخته‌شده‌ای ثبت نشده است."]
+        return ["📭 در ۷ روز گذشته فروش موفق تأییدشده‌ای ثبت نشده است."]
 
-    header = "📉 <b>فروش‌رفته‌های ۷ روز گذشته</b>\n━━━━━━━━━━━━━━"
+    header = "📉 <b>فروش‌های موفق ثبت‌شده در حساب DMarket (۷ روز گذشته)</b>\n━━━━━━━━━━━━━━"
     chunks: list[str] = []
     current = header
     part_num = 1
@@ -336,18 +330,20 @@ def build_sold_chunks(sold: dict[str, dict]) -> list[str]:
     for days_ago in sorted(by_day.keys()):
         day_label = format_day_label(days_ago)
         entries = sorted(by_day[days_ago], key=lambda x: x[0], reverse=True)
-        lines_txt = "\n".join(
-            f"  • 💎 <b>{html.escape(gems_txt)}</b> — 💵 <b>${price_val:.2f}</b>"
-            for _ts, _title, gems_txt, price_val in entries
-        )
-        block = f"\n🗓 <b>{html.escape(day_label)}:</b>\n{lines_txt}"
-
-        if len(current) + len(block) > MAX_TG_LEN:
-            chunks.append(current)
-            part_num += 1
-            current = f"📉 <b>ادامه فروش‌رفته‌ها (بخش {part_num})</b>\n━━━━━━━━━━━━━━{block}"
-        else:
-            current += block
+        day_heading = f"\n🗓 <b>{html.escape(day_label)}:</b>\n"
+        for index, (_ts, _title, item_label, price_val) in enumerate(entries):
+            price_text = f"${price_val:.2f}" if price_val is not None else "نامشخص"
+            line = f"  • <b>{html.escape(item_label)}</b> — 💵 <b>{price_text}</b>"
+            prefix = day_heading if index == 0 else "\n"
+            if len(current) + len(prefix) + len(line) > MAX_TG_LEN:
+                chunks.append(current)
+                part_num += 1
+                current = (
+                    f"📉 <b>ادامه فروش‌رفته‌ها (بخش {part_num})</b>\n"
+                    f"━━━━━━━━━━━━━━{day_heading}"
+                )
+                prefix = ""
+            current += prefix + line
 
     chunks.append(current)
     return chunks
@@ -420,12 +416,12 @@ def build_message_chunks(groups: list[tuple[str, list[float]]]) -> list[str]:
 
 def send_list_to_chat(chat_id: str, groups: list[tuple[str, list[float]]]) -> None:
     for text in build_message_chunks(groups):
-        send_message(chat_id, text)
+        send_message(chat_id, text, "/list")
 
 
 def send_sold_to_chat(chat_id: str, sold: dict[str, dict]) -> None:
     for text in build_sold_chunks(sold):
-        send_message(chat_id, text)
+        send_message(chat_id, text, "/sold")
 
 
 def main() -> None:

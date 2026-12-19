@@ -4,6 +4,9 @@ import arcana_check
 import gem_list
 import immortal_check
 import weather_check
+import watcher
+from output_logger import record_output
+from sale_status import is_confirmed_sale
 
 
 BOT_TOKEN = gem_list.BOT_TOKEN
@@ -22,6 +25,7 @@ def _command_age_limit(text: str) -> int:
 
 def main() -> None:
     if not BOT_TOKEN:
+        record_output("telegram-dispatcher", "ربات اجرا نشد: BOT_TOKEN تنظیم نشده است.")
         return
 
     offset = gem_list.read_int(gem_list.TG_OFFSET_FILE)
@@ -37,7 +41,7 @@ def main() -> None:
         retries=3,
     )
     if resp is None:
-        print("دریافت آپدیت‌های تلگرام ناموفق بود؛ رد شدن از این چرخه.")
+        record_output("telegram-dispatcher", "دریافت آپدیت‌های تلگرام ناموفق بود.")
         return
 
     resp.raise_for_status()
@@ -45,12 +49,16 @@ def main() -> None:
     now_ts = int(time.time())
     max_id = last_done or 0
     pending: list[tuple[dict, str, str]] = []
+    seen_update_ids: set[int] = set()
 
     for update in updates:
         if not isinstance(update, dict):
             continue
         update_id = update.get("update_id")
         if isinstance(update_id, int):
+            if update_id in seen_update_ids:
+                continue
+            seen_update_ids.add(update_id)
             max_id = max(max_id, update_id)
             if last_done is not None and update_id <= last_done:
                 continue
@@ -75,6 +83,7 @@ def main() -> None:
         if max_id > 0:
             gem_list.write_int(gem_list.TG_OFFSET_FILE, max_id + 1)
             gem_list.write_int(gem_list.LAST_UPD_FILE, max_id)
+        record_output("telegram-dispatcher", "آپدیت تازه‌ای برای پردازش وجود نداشت.")
         return
 
     state: dict[str, dict] | None = None
@@ -97,7 +106,19 @@ def main() -> None:
         elif command in ("/sold", "فروش رفته", "فروش‌رفته"):
             if sold is None:
                 sold = gem_list.load_json_dict(gem_list.SOLD_FILE)
-            gem_list.send_sold_to_chat(chat_id, sold)
+            confirmed_sales = watcher.fetch_user_closed_sales(sold)
+            if confirmed_sales is None:
+                if any(is_confirmed_sale(info) for info in sold.values()):
+                    gem_list.send_sold_to_chat(chat_id, sold)
+                else:
+                    gem_list.send_message(
+                        chat_id,
+                        "⚠️ فروش تأییدشده قابل بررسی نیست؛ کلیدهای API حساب DMarket "
+                        "را تنظیم کنید. ناپدیدشدن آفر به‌تنهایی فروش محسوب نمی‌شود.",
+                        "/sold",
+                    )
+            else:
+                gem_list.send_sold_to_chat(chat_id, confirmed_sales)
         elif command.startswith("/block"):
             if state is None:
                 state = gem_list.load_json_dict(gem_list.STATE_FILE)
@@ -106,6 +127,7 @@ def main() -> None:
             gem_list.send_message(
                 chat_id,
                 gem_list.handle_block_command(raw_text, state, blocked),
+                "/block",
             )
         elif command.startswith("/unblock"):
             if blocked is None:
@@ -113,6 +135,7 @@ def main() -> None:
             gem_list.send_message(
                 chat_id,
                 gem_list.handle_unblock_command(raw_text, blocked),
+                "/unblock",
             )
         elif command in ("/weather", "weather") and chat_id not in weather_chats:
             weather_chats.append(chat_id)
@@ -124,18 +147,18 @@ def main() -> None:
     if weather_chats:
         report = weather_check.build_weather_report()
         for chat_id in weather_chats:
-            weather_check.send_message(chat_id, report)
+            weather_check.send_message(chat_id, report, "/weather")
 
     if arcana_chats:
         report = arcana_check.build_arcana_report()
         for chat_id in arcana_chats:
-            arcana_check.send_message(chat_id, report)
+            arcana_check.send_message(chat_id, report, "/arcana")
 
     if immortal_chats:
         reports = immortal_check.build_immortal_reports()
         for chat_id in immortal_chats:
             for report in reports:
-                gem_list.send_message(chat_id, report)
+                gem_list.send_message(chat_id, report, "/immortal")
 
     if max_id > 0:
         gem_list.write_int(gem_list.TG_OFFSET_FILE, max_id + 1)

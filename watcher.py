@@ -1,13 +1,16 @@
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import html
 import json
 import os
 from pathlib import Path
 import time
+from urllib.parse import urlencode
 import requests
 
 from dmarket_signing import sign_dmarket_request
-from sale_status import is_confirmed_sale
+from output_logger import record_output
+from sale_status import is_confirmed_sale, sale_timestamp
 
 BOT_TOKEN = (
     os.getenv("BOT_TOKEN", "").strip()
@@ -27,6 +30,7 @@ MAX_PAGES = int(os.getenv("MAX_PAGES", "5"))
 STATE_FILE = Path(os.getenv("STATE_FILE", "seen_items.json"))
 BLOCKED_FILE = Path(os.getenv("BLOCKED_FILE", "blocked_items.json"))
 SOLD_FILE = Path(os.getenv("SOLD_FILE", "sold_items.json"))
+SOLD_LOOKBACK_DAYS = 7
 
 EXCLUDED_GEMS = {
     "reflection's shade",
@@ -93,6 +97,23 @@ def _should_retry_status(status_code: int) -> bool:
     return status_code == 429 or status_code >= 500
 
 
+def _retry_delay(response: requests.Response, attempt: int) -> float:
+    if response.status_code == 429:
+        retry_after = getattr(response, "headers", {}).get("Retry-After")
+        if retry_after:
+            try:
+                return max(0.0, float(retry_after))
+            except ValueError:
+                try:
+                    retry_at = parsedate_to_datetime(retry_after)
+                    if retry_at.tzinfo is None:
+                        retry_at = retry_at.replace(tzinfo=timezone.utc)
+                    return max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds())
+                except (TypeError, ValueError, OverflowError):
+                    pass
+    return 1.5 * (attempt + 1)
+
+
 def http_get_retry(
     url: str,
     *,
@@ -104,12 +125,12 @@ def http_get_retry(
         try:
             response = HTTP.get(url, headers=headers, timeout=timeout)
             if _should_retry_status(response.status_code) and attempt < retries - 1:
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(_retry_delay(response, attempt))
                 continue
             return response
         except requests.RequestException as err:
             if attempt == retries - 1:
-                print(f"خطای شبکه در GET ({url}): {err}")
+                print(f"Network error in GET ({url}): {err}")
                 return None
             time.sleep(1.5 * (attempt + 1))
     return None
@@ -126,12 +147,12 @@ def http_post_retry(
         try:
             response = HTTP.post(url, json=json_payload, timeout=timeout)
             if _should_retry_status(response.status_code) and attempt < retries - 1:
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(_retry_delay(response, attempt))
                 continue
             return response
         except requests.RequestException as err:
             if attempt == retries - 1:
-                print(f"خطای شبکه در POST ({url}): {err}")
+                print(f"Network error in POST ({url}): {err}")
                 return None
             time.sleep(1.5 * (attempt + 1))
     return None
@@ -353,7 +374,8 @@ def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> bool:
         "disable_web_page_preview": True,
     }
     tg_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    response = http_post_retry(tg_url, json_payload=payload, timeout=20)
+    record_output("watcher-alert", text)
+    response = http_post_retry(tg_url, json_payload=payload, timeout=20, retries=1)
     if response is None:
         return False
     if response.ok:
@@ -363,6 +385,117 @@ def send_telegram_alert(chat_id: str, item_id: str, item_info: dict) -> bool:
     return False
 
 
+def fetch_user_closed_sales(
+    existing_sales: dict[str, dict] | None = None,
+) -> dict[str, dict] | None:
+    public_key = os.getenv("DMARKET_PUBLIC_KEY", "").strip()
+    private_key = os.getenv("DMARKET_PRIVATE_KEY", "").strip()
+    if not public_key or not private_key:
+        print("Verified sales unavailable: DMarket account API keys are not configured.")
+        return None
+
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    cutoff_ts = now_ts - SOLD_LOOKBACK_DAYS * 86400
+    sales: dict[str, dict] = {}
+    if existing_sales:
+        for item_id, info in existing_sales.items():
+            if (
+                isinstance(info, dict)
+                and is_confirmed_sale(info)
+                and (timestamp := sale_timestamp(info)) is not None
+                and timestamp >= cutoff_ts
+            ):
+                sales[item_id] = dict(info)
+
+    cursor = ""
+    seen_cursors: set[str] = set()
+    for _ in range(100):
+        query_params = {
+            "Limit": "100",
+            "OrderDir": "desc",
+            "OfferClosed.From": str(cutoff_ts),
+            "Status": "successful",
+        }
+        if cursor:
+            query_params["Cursor"] = cursor
+        query = urlencode(query_params)
+        path_and_query = f"/marketplace-api/v1/user-offers/closed?{query}"
+        response = http_get_retry(
+            f"{DMARKET_API_URL}{path_and_query}",
+            headers=sign_dmarket_request("GET", path_and_query),
+            timeout=20,
+        )
+        if response is None:
+            return None
+        try:
+            response.raise_for_status()
+            payload = response.json() or {}
+        except (requests.RequestException, ValueError) as err:
+            print(f"Failed to fetch DMarket closed sales: {err}")
+            return None
+
+        if not isinstance(payload, dict):
+            print("Invalid DMarket closed-sales response format.")
+            return None
+        trades = payload.get("Trades") or payload.get("trades") or []
+        if not isinstance(trades, list):
+            print("Invalid DMarket closed-sales trade list.")
+            return None
+        for trade in trades:
+            if not isinstance(trade, dict):
+                continue
+            status = str(trade.get("Status") or trade.get("status") or "").casefold()
+            if status != "successful":
+                continue
+            offer_id = str(trade.get("OfferID") or trade.get("offerId") or "").strip()
+            if not offer_id:
+                continue
+
+            prior = sales.get(offer_id) or {}
+            title = trade.get("Title") or trade.get("title") or prior.get("title") or ""
+            closed_at = trade.get("OfferClosedAt") or trade.get("ClosedAt") or trade.get("closedAt")
+            try:
+                sold_ts = int(float(closed_at))
+            except (TypeError, ValueError):
+                sold_ts = sale_timestamp({"sold_at": closed_at})
+            if sold_ts is None:
+                continue
+            if sold_ts < cutoff_ts:
+                continue
+
+            price_value = trade.get("Price") or trade.get("price") or prior.get("price")
+            if isinstance(price_value, dict):
+                price_value = (
+                    price_value.get("Amount")
+                    or price_value.get("amount")
+                    or price_value.get("USD")
+                    or price_value.get("usd")
+                )
+            try:
+                price = round(float(price_value), 2) if price_value is not None else None
+            except (TypeError, ValueError):
+                price = None
+
+            sales[offer_id] = {
+                **prior,
+                "title": str(title),
+                "price": price,
+                "sold_ts": sold_ts,
+                "sold_at": datetime.fromtimestamp(sold_ts, timezone.utc).isoformat(),
+                "sale_status": "sold",
+                "sale_confirmed": True,
+                "sale_source": "dmarket-user-closed-offers",
+            }
+
+        next_cursor = str(payload.get("Cursor") or payload.get("cursor") or "").strip()
+        if not next_cursor or next_cursor == cursor or next_cursor in seen_cursors:
+            break
+        seen_cursors.add(next_cursor)
+        cursor = next_cursor
+
+    return sales
+
+
 def update_sold_items(
     seen_items: dict[str, dict],
     active_ids: set[str],
@@ -370,30 +503,25 @@ def update_sold_items(
 ) -> None:
     now_ts = int(datetime.now(timezone.utc).timestamp())
     seven_days_ago = now_ts - (7 * 86400)
-    confirmed_sales: dict[str, dict] = {}
+    recent_sales: dict[str, dict] = {}
 
     for item_id, info in sold_items.items():
-        if item_id in active_ids or not isinstance(info, dict) or not is_confirmed_sale(info):
+        if not isinstance(info, dict):
             continue
-        confirmed_info = dict(info)
-        ts = info.get("sold_ts")
-        if not isinstance(ts, (int, float)):
-            iso_str = str(info.get("sold_at") or "")
-            try:
-                sold_at = datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
-            except ValueError:
-                continue
-            if sold_at.tzinfo is None:
-                sold_at = sold_at.replace(tzinfo=timezone.utc)
-            ts = sold_at.timestamp()
-            confirmed_info["sold_ts"] = int(ts)
-        if ts >= seven_days_ago:
-            confirmed_sales[item_id] = confirmed_info
+        ts = sale_timestamp(info)
+        if ts is None or ts < seven_days_ago:
+            continue
+        if is_confirmed_sale(info):
+            recent_info = dict(info)
+            recent_info["sold_ts"] = ts
+            recent_sales[item_id] = recent_info
+        else:
+            recent_sales[item_id] = info
 
-    if confirmed_sales != sold_items:
+    if recent_sales != sold_items:
         sold_items.clear()
-        sold_items.update(confirmed_sales)
-        save_json_dict(SOLD_FILE, confirmed_sales)
+        sold_items.update(recent_sales)
+        save_json_dict(SOLD_FILE, recent_sales)
 
 
 def main() -> None:
@@ -403,6 +531,7 @@ def main() -> None:
 
     current_items = fetch_offers()
     if current_items is None:
+        record_output("watcher", "اسکن بازار ناموفق بود؛ داده‌های قبلی حفظ شدند.")
         return
 
     active_ids = set(current_items.keys())
@@ -440,7 +569,11 @@ def main() -> None:
                 if send_telegram_alert(cid, item_id, info):
                     sent_count += 1
 
-    print(f"تعداد آیتم‌های فعال: {len(current_items)} | تعداد پیام هشدار ارسال‌شده: {sent_count}")
+    record_output(
+        "watcher",
+        f"تعداد آیتم‌های فعال: {len(current_items)} | "
+        f"تعداد پیام هشدار ارسال‌شده: {sent_count}",
+    )
     save_json_dict(STATE_FILE, current_items)
 
 

@@ -7,10 +7,11 @@ import watcher
 
 
 class FakeResponse:
-    def __init__(self, status_code: int, text: str = ""):
+    def __init__(self, status_code: int, text: str = "", headers: dict | None = None):
         self.status_code = status_code
         self.ok = 200 <= status_code < 400
         self.text = text
+        self.headers = headers or {}
 
 
 class WatcherRetryTests(unittest.TestCase):
@@ -58,6 +59,18 @@ class WatcherRetryTests(unittest.TestCase):
         self.assertIs(response, response_400)
         get.assert_called_once()
         sleep.assert_not_called()
+
+    def test_get_respects_retry_after_for_rate_limits(self):
+        limited = FakeResponse(429, headers={"Retry-After": "4"})
+        success = FakeResponse(200)
+        with (
+            patch.object(watcher.HTTP, "get", side_effect=[limited, success]),
+            patch.object(watcher.time, "sleep") as sleep,
+        ):
+            response = watcher.http_get_retry("https://example.test/offers")
+
+        self.assertIs(response, success)
+        sleep.assert_called_once_with(4.0)
 
 
 if __name__ == "__main__":

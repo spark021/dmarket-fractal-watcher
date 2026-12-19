@@ -5,6 +5,7 @@ import time
 import requests
 
 from dmarket_signing import sign_dmarket_request
+from output_logger import record_output
 
 BOT_TOKEN = (
     os.getenv("BOT_TOKEN", "").strip()
@@ -366,7 +367,8 @@ def build_weather_report() -> str:
     return "\n".join(lines)
 
 
-def send_message(chat_id: str, text: str) -> None:
+def send_message(chat_id: str, text: str, command: str = "/weather") -> None:
+    record_output(command, text)
     if not BOT_TOKEN:
         return
     r = http_post_retry(
@@ -378,6 +380,7 @@ def send_message(chat_id: str, text: str) -> None:
             "disable_web_page_preview": True,
         },
         timeout=20,
+        retries=1,
     )
     if r is not None:
         r.raise_for_status()

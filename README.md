@@ -11,8 +11,19 @@ state are not committed by overlapping jobs.
 
 The Telegram `/immortal` command lists Dota 2 Immortal offers up to the
 configured `MAX_PRICE` (default `$300`), showing at most the three cheapest
-offers for each title. `/sold` only displays entries explicitly marked as
-confirmed sales (`sale_status: "sold"`, `sale_confirmed: true`, and a non-empty
-`sale_source`). The watcher does not infer a sale from an offer disappearing
-from the active market; without a marketplace-wide confirmed-sale signal,
-disappeared offers remain unclassified.
+offers for each title. It follows DMarket pagination to the price cap and
+marks results incomplete if the page limit or API prevents a complete scan.
+
+The Arcana report searches beyond the first page of fuzzy title matches. Profit
+models buying at the cheapest listing and selling to the highest target:
+`target * 0.95 - listing`, with ROI measured against the listing price and
+currency rounded to cents.
+
+`/sold` uses DMarket's authenticated closed-offers endpoint with
+`Status=successful` and a seven-day close-time window. This endpoint reports
+sales on the API-key owner's account, not all marketplace sellers. Missing
+API credentials or failed queries are reported as unavailable; disappeared
+offers and older unverified records are never presented as confirmed sales.
+
+Bot messages and scan summaries are printed and saved in `logs/` and
+`latest_output.txt`. These local test outputs are ignored by Git.

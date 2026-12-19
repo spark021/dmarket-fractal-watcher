@@ -59,6 +59,47 @@ class ArcanaOfferFilteringTests(unittest.TestCase):
             targets = arcana_check.fetch_all_highest_targets(["Bladeform Legacy"])
         self.assertEqual(targets, {"Bladeform Legacy": 12.0})
 
+    def test_profit_buys_at_listing_and_sells_to_target_after_fee(self):
+        self.assertEqual(
+            arcana_check.calc_profit(target_price=14.22, listing_price=23.13),
+            (-9.62, -41.59),
+        )
+
+    def test_listing_pagination_finds_exact_arcana_after_fuzzy_results(self):
+        class FakeResponse:
+            def __init__(self, offers, token=""):
+                self._offers = offers
+                self._token = token
+
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {"offers": self._offers, "pageToken": self._token}
+
+        pages = [
+            FakeResponse(
+                [{"title": "Bladeform Legacy - Mask", "priceCents": 1000}],
+                "second-page",
+            ),
+            FakeResponse(
+                [
+                    {"title": "Bladeform Legacy", "priceCents": 12000, "tradable": True},
+                    {"title": "Bladeform Legacy", "priceCents": 12500, "tradable": False},
+                    {"title": "Exalted Bladeform Legacy", "priceCents": 9000},
+                ],
+            ),
+        ]
+        with (
+            patch.object(arcana_check, "http_get_retry", side_effect=pages) as get,
+            patch.object(arcana_check.time, "sleep"),
+        ):
+            prices = arcana_check.fetch_lowest_sell_prices("Bladeform Legacy")
+
+        self.assertEqual(prices, (125.0, 120.0))
+        self.assertEqual(get.call_count, 2)
+        self.assertIn("pageToken=second-page", get.call_args_list[1].args[0])
+
 
 if __name__ == "__main__":
     unittest.main()
