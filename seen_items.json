@@ -1,4 +1,144 @@
 {
+  "73210ab3-b2d6-4417-8926-7314186f6a0b": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Dredge Earth"
+    ],
+    "price": 34.01
+  },
+  "a71a611c-99ae-4de2-a4f1-acd99583eb95": {
+    "title": "Inscribed Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Ships in the Night"
+    ],
+    "price": 46.42
+  },
+  "d35c6b48-73c6-4766-a816-f62de322c140": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Tnim S'nnam"
+    ],
+    "price": 53.99
+  },
+  "00d0abfa-01a5-4bb9-a6bc-e1947e20bc82": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Brusque Britches Beige"
+    ],
+    "price": 37.72
+  },
+  "0636fa1a-4efb-47b5-8429-7d21855c5c2a": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Dredge Earth"
+    ],
+    "price": 35.42
+  },
+  "0f23515d-9475-447c-a23b-fee229a697c8": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Dungeon Doom"
+    ],
+    "price": 91.0
+  },
+  "1658f602-eb40-4277-b76e-6e83584605d4": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Explosive Burst"
+    ],
+    "price": 37.01
+  },
+  "205fd090-a2f9-41d3-b5cc-a73446f55109": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Unhallowed Ground"
+    ],
+    "price": 37.82
+  },
+  "328d03a1-dea4-4c3b-87d1-68a5e4142824": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Tnim S'nnam"
+    ],
+    "price": 78.0
+  },
+  "3afa2638-4284-4236-8a22-c2f5fe4f89a7": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Deep Blue"
+    ],
+    "price": 102.0
+  },
+  "574a6da5-ef12-4d51-9774-afa7538b8a03": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Explosive Burst"
+    ],
+    "price": 37.01
+  },
+  "6be5317b-e55d-4915-9504-a4a58ad0955f": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Deep Blue"
+    ],
+    "price": 102.0
+  },
+  "778af71e-d72e-426f-8dba-0cf06d3bf2b8": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Tnim S'nnam"
+    ],
+    "price": 78.0
+  },
+  "7bd45205-c34e-455d-baac-769b6f39fcc2": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Tnim S'nnam"
+    ],
+    "price": 78.0
+  },
+  "8b64bb31-5b48-4fba-83ff-4e9ce81f3b94": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Tnim S'nnam"
+    ],
+    "price": 78.0
+  },
+  "910b6758-2b07-4c45-90c4-d2285b064dae": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Tnim S'nnam"
+    ],
+    "price": 78.0
+  },
+  "ba82fb29-ed98-4b05-9756-3560236c568d": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Tnim S'nnam"
+    ],
+    "price": 78.0
+  },
+  "f19a6487-3d90-4b30-8d9d-308bdd81a88a": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Tnim S'nnam"
+    ],
+    "price": 78.0
+  },
+  "f5c05161-4ecf-4491-8960-cff427f11602": {
+    "title": "Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Unhallowed Ground"
+    ],
+    "price": 37.82
+  },
+  "fdf00a8b-57eb-4ecd-8f2e-8bab90bef8ac": {
+    "title": "Exalted Fractal Horns of Inner Abysm",
+    "prismatic_gems": [
+      "Gold"
+    ],
+    "price": 91.0
+  },
   "b4f9d5dc-8303-42e9-9b63-3081d3f7bf02": {
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
@@ -266,69 +406,6 @@
     "title": "Inscribed Fractal Horns of Inner Abysm",
     "prismatic_gems": [],
     "price": 24.79
-  },
-  "3c787715-5415-49b5-81a9-b4c78d7c703a": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Tnim S'nnam"
-    ],
-    "price": 79.0
-  },
-  "530c46a9-cf46-4ee9-aa75-efd956de11a7": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Tnim S'nnam"
-    ],
-    "price": 79.0
-  },
-  "58c4f48a-d2a8-4dfb-bf21-7955c8a857c2": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Tnim S'nnam"
-    ],
-    "price": 79.0
-  },
-  "839b6fe1-a32a-49af-a1c9-43ed0c90ce87": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Tnim S'nnam"
-    ],
-    "price": 79.0
-  },
-  "99e7c58d-0489-42d5-b730-c77087c3f362": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Tnim S'nnam"
-    ],
-    "price": 79.0
-  },
-  "b3224093-d4c3-49f1-beec-fc1d360e7103": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Tnim S'nnam"
-    ],
-    "price": 79.0
-  },
-  "d2ad36d5-1c1e-4478-9a87-b4ad271cbc72": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Tnim S'nnam"
-    ],
-    "price": 79.0
-  },
-  "828e0b7a-688a-4307-82fd-166710ef9596": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Tnim S'nnam"
-    ],
-    "price": 54.99
-  },
-  "eda1f707-71e5-4272-bd63-8c61e447320d": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Dungeon Doom"
-    ],
-    "price": 90.0
   },
   "1cb33f7c-ecd2-4ade-9ab2-67f03457ca18": {
     "title": "Fractal Horns of Inner Abysm",
@@ -709,90 +786,6 @@
       "Explosive Burst"
     ],
     "price": 38.0
-  },
-  "6820a15b-4060-47ee-bcb9-df41ae5fa143": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Unhallowed Ground"
-    ],
-    "price": 38.82
-  },
-  "7a8c4405-a961-4677-8fe2-6b8e2e1f9080": {
-    "title": "Exalted Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Gold"
-    ],
-    "price": 92.0
-  },
-  "895c44e4-355f-4f47-8907-9b3008faac1d": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Dredge Earth"
-    ],
-    "price": 35.01
-  },
-  "91cd994a-a686-4584-9e2b-bbc6002446c4": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Deep Blue"
-    ],
-    "price": 103.0
-  },
-  "a132f513-ce41-4779-a5a9-a5f3e45bf028": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Unhallowed Ground"
-    ],
-    "price": 38.82
-  },
-  "a39dc8c1-c345-4a78-91e3-c11443fac4a8": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Explosive Burst"
-    ],
-    "price": 38.01
-  },
-  "a8c82679-e7d6-457d-95be-158ea6f63742": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Dredge Earth"
-    ],
-    "price": 36.42
-  },
-  "c0833473-736a-407b-a248-152e9c1c123a": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Deep Blue"
-    ],
-    "price": 103.0
-  },
-  "edd1e0e2-47de-425f-a509-cda7624fb4eb": {
-    "title": "Inscribed Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Ships in the Night"
-    ],
-    "price": 47.42
-  },
-  "5567d6ee-e7a9-4e8f-9c05-3c398fdb0597": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Dredge Earth"
-    ],
-    "price": 35.52
-  },
-  "91b896cd-61e6-451b-b2af-abaa6d0ef610": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Brusque Britches Beige"
-    ],
-    "price": 36.72
-  },
-  "91c76e80-bb91-4aae-97a0-b0ab5da0f537": {
-    "title": "Fractal Horns of Inner Abysm",
-    "prismatic_gems": [
-      "Explosive Burst"
-    ],
-    "price": 38.01
   },
   "182bf670-bda8-43d0-8f54-a08a1ed52d8d": {
     "title": "Fractal Horns of Inner Abysm",
